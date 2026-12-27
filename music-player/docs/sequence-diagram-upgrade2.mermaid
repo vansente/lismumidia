@@ -1,0 +1,75 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant RP as RecommendPage<br/>(renderer)
+    participant API as api/index.ts<br/>(unwrap)
+    participant Pre as preload
+    participant Main as 主进程<br/>(recommendHandlers)
+    participant RS as RankingService
+    participant SM as SourceManager<br/>+DouyinSource
+    participant PS as playerStore
+
+    Note over U,PS: 场景 A — 进入推荐页 → 榜单缓存未命中 → 抓取 → 渲染
+    U->>RP: 进入推荐音乐页
+    RP->>API: recommend.getRankings()
+    API->>Pre: invoke(RECOMMEND_GET_RANKINGS)
+    Pre->>Main: ipcRenderer.invoke
+    Main->>RS: getRankings()
+    loop 四个板块
+        RS->>RS: 查 cache[id]，fetchedAt 在 30min 内?
+        alt 缓存命中
+            RS-->>RS: 用缓存 tracks
+        else 缓存未命中/过期
+            RS->>RS: httpJson(榜单URL, {Referer, timeoutMs})
+            alt 解析成功且 tracks>0
+                RS->>RS: 写 cache[id] = {tracks, fetchedAt=now}
+            else 非200/超时/解析异常/空
+                RS->>RS: warn 日志 + 用 PRESET_SECTIONS[id] 回退<br/>（不写新缓存，保留旧缓存）
+            end
+        end
+    end
+    RS-->>Main: RecommendSection[4]
+    Main-->>API: IpcResult(ok)
+    API-->>RP: Section[]
+    RP->>RP: 渲染四板块（歌名+歌手）
+
+    Note over U,PS: 场景 B — 点「抖音热门随机播放」→ 成池 → 洗牌 → 播放（不改 mode）
+    U->>RP: 点击抖音随机按钮（loading+禁用）
+    RP->>API: recommend.getDouyinHot()
+    API->>Pre: invoke(RECOMMEND_DOUYIN_HOT)
+    Pre->>Main: ipcRenderer.invoke
+    Main->>SM: list() 检查 douyin.enabled
+    alt 抖音源已禁用
+        SM-->>Main: enabled=false
+        Main-->>API: IpcResult(fail 中文提示)
+        API-->>RP: 抛错 → Toast「请在设置中启用抖音音源」
+    else 已启用
+        Main->>SM: search('抖音热门歌曲','douyin')
+        SM-->>Main: Song[]（公开搜索页，≤20）
+        Main->>Main: buildDouyinHotPool：去重(douyinId||id)+上限20+Fisher-Yates
+        Main-->>API: IpcResult(ok, shuffled)
+        API-->>RP: Song[]
+        RP->>PS: playQueue(shuffled, 0)
+        Note over PS: mode 保持不变；洗牌即随机性来源
+        RP->>RP: 取消 loading
+    end
+
+    Note over U,PS: 场景 C — 清空曲库（只清 songs 表，不删磁盘/不动其它）
+    U->>RP: PlaybackPage 曲库 Tab 点「清空曲库」
+    RP->>RP: ConfirmDialog 二次确认（文案强调不删磁盘文件）
+    RP->>API: library.clear()
+    API->>Pre: invoke(LIB_CLEAR)
+    Pre->>Main: ipcRenderer.invoke
+    Main->>Main: db.clearSongs() → adapter.clearSongs()<br/>SQLite: DELETE FROM songs / JSON: songs=[]
+    Main-->>API: IpcResult(ok)
+    API-->>RP: void
+    RP->>RP: libraryStore.songs = []（当前播放/队列不动）
+
+    Note over U,PS: 场景 D — 歌词同步：seek 后 ≤300ms 内嵌与桌面高亮一致
+    U->>PS: 拖动进度条 seek(t)
+    PS->>PS: audio.currentTime=t; setProgress(t)
+    PS->>PS: pushLyricState(force=true) 绕过 150ms 节流
+    PS->>PS: index=findLyricIndex(lines, audio.currentTime, offsetMs)<br/>setCurrentIndex(index)
+    PS->>Main: api.lyric.pushState({lines, currentIndex:index, progress:t})
+    Main->>Main: sendLyricState → 桌面歌词窗
+    Note over Main: 内嵌歌词 useLyrics 用同一 findLyricIndex<br/>基于 progress 镜像 → 同一行高亮

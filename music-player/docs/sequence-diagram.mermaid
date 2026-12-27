@@ -1,0 +1,177 @@
+%% 流程1：本地扫描建库（FR-01/02/03）
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant R as 渲染进程 LibraryPage
+    participant P as Preload window.api
+    participant M as 主进程 library:scan handler
+    participant S as LibraryScanner
+    participant MD as MetadataService
+    participant DB as DatabaseService
+
+    U->>R: 点击「扫描本地」或首次配置文件夹
+    R->>P: api.library.scan(folders)
+    P->>M: ipcRenderer.invoke('library:scan', folders)
+    M->>S: scan(folders, onProgress)
+    S->>S: fast-glob 递归枚举(mp3/flac/m4a/wav/ogg)
+    S-->>M: 触发 onProgress(total 已知)
+    M-->>P: webContents.send('library:scan-progress', {scanned,total,currentFile})
+    P-->>R: 进度事件 → libraryStore.scanProgress
+    loop 每个文件(批处理,每 50 首一事务)
+        S->>MD: readTags(filePath)
+        MD-->>S: title/artist/album/duration/bitrate/cover(缺失→文件名兜底)
+        S->>DB: upsertSong(song)
+    end
+    S->>DB: 标记并删除已不在磁盘的记录(增量)
+    S-->>M: ScanResult {added,updated,removed}
+    M-->>P: IpcResult<ScanResult>
+    P-->>R: 结果 → 显示 Snackbar「扫描完成，新增 N 首」
+    R->>R: libraryStore.reload() → 虚拟列表刷新
+
+%% 流程2：网络音源搜索与播放（FR-14/15）
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant R as 渲染进程 NetworkPage
+    participant P as Preload
+    participant M as 主进程 source handler
+    participant SM as SourceManager
+    participant PS as PublicApiSource
+    participant SP as StreamProxyService
+    participant AP as 公开音频接口
+
+    U->>R: 输入关键词搜索
+    R->>P: api.source.search(keyword)
+    P->>M: invoke('source:search', keyword)
+    M->>SM: search(keyword)
+    SM->>SM: 过滤 enabledSources 中为 true 的插件
+    SM->>PS: search(keyword)
+    PS->>AP: GET 公开搜索接口(keyword)
+    AP-->>PS: 结果列表(标题/歌手/时长/直链)
+    PS-->>SM: Song[] (source='public')
+    SM-->>M: 聚合结果
+    M-->>R: IpcResult<Song[]>
+    R->>R: 展示搜索结果列表
+    U->>R: 双击某首
+    R->>P: api.source.resolve(song)
+    P->>M: invoke('source:resolve', song)
+    M->>SM: resolve(song)
+    SM->>PS: resolve(song)
+    PS->>AP: 取真实播放直链(必要时二次请求)
+    AP-->>PS: playUrl
+    PS-->>SM: ResolvedTrack {url, headers}
+    SM->>SP: register(track) → proxyId
+    SP-->>SM: http://127.0.0.1:<port>/stream/<proxyId>
+    SM-->>M: 代理地址
+    M-->>R: IpcResult<string> (remoteUrl)
+    R->>R: playerStore.play({...song, remoteUrl}) → audio.src=代理地址 播放
+    Note over SP: <audio> 每次 Range 请求由代理转发到源站，支持进度拖动
+
+%% 流程3：B站链接解析与播放（FR-16）
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant R as 渲染进程 BilibiliPage
+    participant P as Preload
+    participant M as 主进程 source handler
+    participant BS as BilibiliSource
+    participant SS as SettingsService
+    participant BAPI as B站公开接口
+    participant SP as StreamProxyService
+
+    U->>R: 粘贴 BV号/链接 或 关键词搜索
+    alt 粘贴链接/BV号
+        R->>P: api.source.parseUrl(input)
+        P->>M: invoke('source:parse-url', input)
+        M->>BS: parseUrl(input)
+        BS->>BS: extractBV(input) 正则提取 BV 号
+    else 关键词搜索
+        R->>P: api.source.search(keyword)
+        P->>M: invoke('source:search')
+        M->>BS: search(keyword) → Song[](含 bvid)
+        U->>R: 双击结果
+        R->>P: api.source.resolve(song)
+        P->>M: invoke('source:resolve')
+        M->>BS: resolve(song)
+    end
+    BS->>SS: get().bilibiliCookie (可选)
+    BS->>BAPI: GET /x/web-interface/view?bvid=... → cid/标题/UP主
+    BAPI-->>BS: view 数据
+    BS->>BAPI: GET /x/player/playurl?bvid=&cid=&fnval=16&fourk=0 (带可选 Cookie)
+    alt 成功且风控通过
+        BAPI-->>BS: dash.audio[0].baseUrl (纯音频)
+    else -412/-403 风控
+        BAPI-->>BS: 错误码
+        BS-->>M: throw SourceError('RISK_CONTROL','B站接口受限，请在设置中填写 Cookie 或稍后重试')
+        M-->>R: IpcResult{code:非0, message}
+        R->>R: ToastHost 友好提示(不阻塞本地播放)
+    end
+    BS-->>M: ResolvedTrack {url, headers:{Referer:'https://www.bilibili.com/'}}
+    M->>SP: register(track) → proxyId
+    SP-->>M: 代理地址
+    M-->>R: IpcResult<Song + remoteUrl>
+    R->>R: playerStore.play(...) → 播放 B站音频
+
+%% 流程4：播放与歌词同步（FR-05/13）
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant R as 渲染进程 useAudioPlayer
+    participant Store as playerStore / lyricStore
+    participant H as useLyrics
+    participant LY as LyricService(经 IPC)
+    participant LW as 桌面歌词窗
+
+    U->>R: 双击播放 / 点击播放暂停
+    R->>R: audio.play() / pause()
+    R->>Store: 更新 playing、progress
+    R->>LY: api.lyric.get(song) (本地 lrc → 在线 → 缓存)
+    LY-->>H: Lyric {lines[], offsetMs}
+    H->>Store: lyricStore.setLines(lines)
+    loop audio 播放期间 timeupdate(~250ms)
+        R->>Store: setProgress(audio.currentTime)
+        Store->>H: 订阅 progress
+        H->>H: 二分查找 currentIndex(按 time+offset)
+        H->>Store: lyricStore.setCurrentIndex(i)
+        Store->>R: LyricView 高亮当前行 + transform 滚动
+        H->>R: api.lyric.pushState({lines,currentIndex,progress})
+        R-->>LW: 主进程 webContents.send('lyric:render', payload) → 歌词窗渲染
+    end
+    U->>R: 拖动进度条 seek
+    R->>R: audio.currentTime = t
+    R->>H: 重新定位 currentIndex → 歌词同步跳转
+    Note over R: ended 事件 → 按 playMode 决定下一曲/循环/随机
+
+%% 流程5：桌面歌词窗通信：主进程 ↔ 渲染进程 IPC（FR-11）
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant MW as 主窗口渲染进程
+    participant M as 主进程
+    participant LW as 歌词窗 BrowserWindow/渲染
+    participant S as 系统 screen
+
+    U->>MW: 点击「歌词开关」或设置里启用
+    MW->>M: api.lyric.open()
+    M->>LW: 创建透明无边框置顶窗口(transparent,frame:false,alwaysOnTop,skipTaskbar)
+    M->>LW: loadURL(index.html?window=lyric)
+    LW-->>M: did-finish-load
+    M->>LW: webContents.send('lyric:config', settings.lyric)
+    LW->>LW: 应用字体/颜色/行距/透明度
+
+    Note over MW,LW: 歌词状态来自 流程4 的 pushState 链路
+    MW->>M: api.lyric.pushState(payload)
+    M->>LW: webContents.send('lyric:render', payload)
+    LW->>LW: 高亮当前句、上下句弱化、transform 滚动
+
+    U->>LW: 在拖拽条按下并移动鼠标
+    LW->>M: api.lyric.drag-start({deltas})
+    M->>S: screen.getCursorScreenPoint()
+    S-->>M: 当前坐标
+    M->>LW: win.setPosition(x-offsetX, y-offsetY)
+    Note over LW: 歌词行区域 setIgnoreMouseEvents(true,{forward:true}) 点击穿透<br/>关闭按钮区域恢复可点击
+
+    U->>LW: 点击关闭 ×
+    LW->>M: api.lyric.close()
+    M->>LW: win.close() + 通知主窗口 lyricStore.enabled=false
+    M->>MW: webContents.send('lyric:closed')

@@ -1,0 +1,154 @@
+classDiagram
+    class Song {
+        +id: string
+        +title: string
+        +artist: string
+        +source: SongSourceType
+        +sourceId?: string
+        +neteaseSearchId?: string
+        +bvid?: string
+        +douyinId?: string
+        +qqSongId?: string
+        +kugouFileHash?: string
+    }
+    class Settings {
+        +enabledSources: Record~string, boolean~
+        +equalizerPreset: EqualizerPreset
+        +spatialAudioEnabled?: boolean
+        +spatialAudioPreset?: SpatialAudioPreset
+        +miniRhythmMotionEnabled: boolean
+    }
+    class MusicSource {
+        <<interface>>
+        +id: string
+        +search(keyword, options?): Promise~Song[]~
+        +resolve(song): Promise~ResolvedTrack~
+        +parseUrl?(input): Promise~Song|null~
+    }
+    class QQSource {
+        +QQ_SEARCH_ENDPOINTS: string[]
+        +mapQqSong(item): Song|null
+        +search(keyword): Promise~Song[]~
+        +resolve(song): Promise~ResolvedTrack~
+    }
+    class KugouSource {
+        +mapKugouSong(item): Song|null
+        +search(keyword): Promise~Song[]~
+        +resolve(song): Promise~ResolvedTrack~
+    }
+    class SourceManager {
+        +register(source): void
+        +search(keyword, sourceId?): Promise~Song[]~
+        +resolve(song): Promise~string~
+    }
+    class DouyinHotPoolService {
+        -cache: Map~string, CachedPool~
+        +HOT_POOL_LIMIT: number
+        +HOT_POOL_TTL_MS: number
+        +getHotPool(force?): Promise~Song[]~
+        -collect(keywords, sourceIds): Promise~Song[]~
+    }
+    class StreamProxyService {
+        +register(track, song?): string
+        -handleRequest(req, res): Promise~void~
+        -fail(code, message, status): void
+    }
+    class LyricService {
+        +searchOnlineCandidates(song): Promise~LyricCandidate[]
+        +selectCandidate(song, id): Promise~Lyric~
+        -saveBoth(song, lyric): void
+    }
+    class IPC {
+        <<module>>
+        +SOURCE_DOUYIN_HOT_POOL: string
+        +PLAYER_AUDIO_LEVEL: string
+        +MINI_AUDIO_LEVEL: string
+        +wrapIpc(fn): IpcResult
+    }
+    class ElectronAPI {
+        +source.hotPool(): Promise~IpcResult~Song[]~~
+        +mini.pushAudioLevel(level): Promise~IpcResult~void~~
+        +on.miniAudioLevel(listener): Function
+    }
+    class equalizerEngine {
+        +runtime: EqualizerRuntime
+        +attach(audio): void
+        +applyPreset(preset, customGains?): void
+        +applySpatialAudio(preset, enabled): void
+        +destroy(): void
+    }
+    class audioLevelUtil {
+        <<module>>
+        +MINI_AUDIO_LEVEL_FPS: number
+        +normalizeAudioLevel(bins): number
+        +shouldEmitLevel(now, lastEmit, fps): boolean
+    }
+    class spatialAudioUtil {
+        <<module>>
+        +SPATIAL_AUDIO_PRESETS: Record
+        +isSpatialAudioPreset(v): boolean
+        +createImpulseResponse(ctx, preset): AudioBuffer
+    }
+    class useAudioPlayer {
+        <<module>>
+        +audioController: AudioController
+        -setAudioSource(audio, src): void
+        -describeAudioFailure(audio, error): string
+        -sampleAndPushLevel(): void
+    }
+    class useMiniPlayer {
+        <<module>>
+        +state: PlayerStateSnapshot
+        +audioLevelRef: number
+    }
+    class MiniControlBar {
+        +state: PlayerStateSnapshot
+        +audioLevelRef: number
+        -animateDecor(): void
+    }
+    class OnlineSourcesPage {
+        +submit(): void
+        +searchByTitle(): Promise
+    }
+    class GlobalSearchPage {
+        -lastRun: Ref~{keyword, version}~
+        -requestSeq: Ref~number~
+        +runSearch(value): Promise~void~
+    }
+    class useLyrics {
+        <<module>>
+        +buildLyricQuerySong(title, artist): Song
+        +searchLyricCandidates(song): Promise~Result~
+    }
+    class LyricCandidateDialog {
+        +candidates: LyricCandidate[]
+        +songDuration: number
+        +onSelect(candidate): void
+    }
+
+    MusicSource <|.. QQSource
+    MusicSource <|.. KugouSource
+    QQSource ..> SourceManager : registered via index
+    KugouSource ..> SourceManager : registered via index
+    SourceManager ..> QQSource : search/resolve
+    SourceManager ..> KugouSource : search/resolve
+    DouyinHotPoolService ..> SourceManager : search(keyword, sourceId)
+    DouyinHotPoolService ..> Song : dedupe by identity
+    ElectronAPI ..> IPC : exposes channels
+    IPC ..> DouyinHotPoolService : SOURCE_DOUYIN_HOT_POOL handler
+    StreamProxyService ..> Song : cache key
+    LyricService ..> LyricCandidateDialog : candidates via IPC
+    useLyrics ..> LyricService : via searchCandidates IPC
+    useLyrics ..> LyricCandidateDialog : opens on >1
+    OnlineSourcesPage --> GlobalSearchPage : tab=search
+    OnlineSourcesPage --> useLyrics : searchByTitle
+    GlobalSearchPage ..> SourceManager : api.source.search
+    Settings --> SpatialAudioPreset : field
+    Settings --> Song : enabledSources controls sources
+    equalizerEngine ..> spatialAudioUtil : createImpulseResponse
+    useAudioPlayer --> equalizerEngine : attach/applySpatialAudio
+    useAudioPlayer ..> audioLevelUtil : normalize/throttle
+    useAudioPlayer ..> IPC : PLAYER_AUDIO_LEVEL
+    IPC ..> ElectronAPI : MINI_AUDIO_LEVEL event
+    useMiniPlayer ..> ElectronAPI : on.miniAudioLevel
+    MiniControlBar --> useMiniPlayer : audioLevelRef

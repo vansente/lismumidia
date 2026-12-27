@@ -1,0 +1,135 @@
+classDiagram
+    class RecommendTrack {
+        +id: string
+        +title: string
+        +artist: string
+    }
+    class RecommendSection {
+        +id: string
+        +title: string
+        +description: string
+        +tracks: RecommendTrack[]
+        +source?: "netease"|"qq"|"preset"
+    }
+    class RankingSourceConfig {
+        <<module>>
+        +RANKING_SOURCE_CONFIG: Record~string, SourceConfig~
+        +PRESET_SECTIONS: RecommendSection[]
+        +RANKING_CACHE_TTL_MS: number
+    }
+    class CachedRanking {
+        -tracks: RecommendTrack[]
+        -fetchedAt: number
+    }
+    class RankingService {
+        -cache: Map~string, CachedRanking~
+        -config: typeof RANKING_SOURCE_CONFIG
+        +getRankings(): RecommendSection[]
+        -getSection(id, config): RecommendTrack[]
+        -parseNetease(payload): RecommendTrack[]
+        -parseQq(payload): RecommendTrack[]
+        -fetchWithFallback(id, config): RecommendTrack[]
+    }
+    class DouyinHotUtil {
+        <<module>>
+        +DOUYIN_HOT_KEYWORDS: string[]
+        +buildDouyinHotPool(songs, limit): Song[]
+    }
+    class ShuffleUtil {
+        <<module>>
+        +shuffleSongs(items) T[]
+    }
+    class SourceManager {
+        +search(keyword, sourceId?) Song[]
+        +list(): SourceDescriptor[]
+        +getSource(id): MusicSource
+    }
+    class IPC {
+        <<module>>
+        +IPC: Record~string,string~
+        +wrapIpc(fn) IpcResult
+        +ElectronAPI.recommend: RecommendApi
+    }
+    class RecommendApi {
+        +getRankings(): Promise~IpcResult~
+        +getDouyinHot(): Promise~IpcResult~
+    }
+    class LibraryStore {
+        +songs: Song[]
+        +removeSong(id) Promise
+        +clearAll() Promise
+    }
+    class StoreAdapter {
+        <<interface>>
+        +getSongs() Song[]
+        +removeSong(id) void
+        +clearSongs() void
+    }
+    class SqliteAdapter {
+        +removeSong(id) void
+        +clearSongs() void
+    }
+    class JsonAdapter {
+        +removeSong(id) void
+        +clearSongs() void
+    }
+    class DatabaseService {
+        -adapter: StoreAdapter
+        +deleteSong(id) void
+        +clearSongs() void
+    }
+    class LyricService {
+        +getForSong(song) Promise~Lyric~
+        +searchOnline(song) Promise~Lyric~
+        -fetchOnline(song, profile) Promise~Lyric~
+        -fetchNetease(song, name, budget) Promise~Lyric~
+        -fetchLrclib(song, name, budget) Promise~Lyric~
+    }
+    class LyricTimeoutProfiles {
+        <<module>>
+        +LYRIC_TIMEOUT_PROFILES: {auto, manual}
+        +LYRIC_SOURCE_TIMEOUTS: {netease, lrclib}
+    }
+    class useLyrics {
+        <<module>>
+        +searchLyricOnline(song) Promise~boolean~
+        +useLyrics() void
+    }
+    class LrcParser {
+        <<module>>
+        +findLyricIndex(lines, time, offsetMs) number
+    }
+    class AudioController {
+        +seek(time) void
+        +pushLyricState(force) void
+    }
+    class LyricView {
+        +onSearch() Promise
+        +desktop: boolean
+    }
+    class PlayerStore {
+        +mode: PlayMode
+        +playQueue(queue, index) void
+    }
+
+    RankingService --> RecommendSection : returns
+    RankingService --> RecommendTrack : parses
+    RankingService --> CachedRanking : caches
+    RankingService ..> RankingSourceConfig : reads config
+    RankingService ..> IPC : via getRankings handler
+    DouyinHotUtil --> ShuffleUtil : shuffles
+    DouyinHotUtil ..> SourceManager : consumes search result
+    IPC --> RecommendApi : exposes
+    RecommendApi ..> RankingService : RECOMMEND_GET_RANKINGS
+    RecommendApi ..> DouyinHotUtil : RECOMMEND_DOUYIN_HOT
+    LibraryStore ..> IPC : clear
+    DatabaseService --> StoreAdapter : delegates
+    StoreAdapter <|.. SqliteAdapter
+    StoreAdapter <|.. JsonAdapter
+    DatabaseService ..> LibraryStore : via LIB_CLEAR
+    LyricService ..> LyricTimeoutProfiles : uses profile
+    LyricService ..> useLyrics : serves
+    useLyrics --> LrcParser : findLyricIndex
+    AudioController --> LrcParser : findLyricIndex (same input)
+    AudioController ..> LyricView : pushState currentIndex
+    PlayerStore ..> DouyinHotUtil : playQueue(pool,0), mode unchanged

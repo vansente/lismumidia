@@ -1,0 +1,336 @@
+classDiagram
+    %% ===== 数据模型（复用 src/shared/types/models.ts） =====
+    class Song {
+        +string id
+        +string title
+        +string artist
+        +string album
+        +number duration
+        +number bitrate
+        +SongSourceType source
+        +string sourceId
+        +string filePath
+        +string coverPath
+        +string remoteUrl
+        +string rawUrl
+        +string bvid
+        +string neteaseSearchId
+        +string qqSongId
+        +string kugouFileHash
+        +number addedAt
+        +string identityKey
+    }
+
+    class Playlist {
+        +string id
+        +string name
+        +string[] songIds
+        +Song[] songs
+        +Record~string,Song~ songMap
+        +boolean isSystem
+        +number createdAt
+        +number updatedAt
+    }
+
+    class Lyric {
+        +string songId
+        +LyricLine[] lines
+        +number offsetMs
+        +string source
+    }
+
+    class LyricLine {
+        +number time
+        +string text
+    }
+
+    class LyricCandidate {
+        +string id
+        +string title
+        +string artist
+        +string album
+        +number duration
+        +string source
+        +LyricLine[] lines
+        +number offsetMs
+    }
+
+    class PlayHistoryItem {
+        +string songId
+        +number playedAt
+        +Song song
+    }
+
+    class Settings {
+        +string[] musicFolders
+        +number volume
+        +PlayMode playMode
+        +Record~string,boolean~ enabledSources
+        +string bilibiliCookie
+        +string theme
+        +EqualizerPreset equalizerPreset
+    }
+
+    class SourceDescriptor {
+        +string id
+        +string name
+        +string description
+        +boolean enabled
+    }
+
+    class IpcResult~T~ {
+        +number code
+        +T data
+        +string message
+    }
+
+    class PlayerStateSnapshot {
+        +Song current
+        +boolean playing
+        +number progress
+        +number duration
+        +number volume
+        +boolean muted
+        +PlayMode mode
+        +number sequence
+    }
+
+    class MiniCommand {
+        +string type
+        +number string boolean value
+    }
+
+    class LyricUpdatePayload {
+        +string songId
+        +LyricLine[] lines
+        +number currentIndex
+        +number progress
+    }
+
+    class LismumidiaBackup {
+        +number schemaVersion
+        +string exportedAt
+        +string app
+        +BackupData data
+    }
+
+    class BackupData {
+        +Playlist[] playlists
+        +Song[] favorites
+        +PlayHistoryItem[] recent
+        +Song[] queue
+        +Settings settings
+    }
+
+    %% ===== 统一 API 契约层 =====
+    class UnifiedApi {
+        +LibraryApi library
+        +PlaylistApi playlist
+        +SourceApi source
+        +LyricApi lyric
+        +SettingsApi settings
+        +CompatApi cache
+        +CompatApi recommend
+        +CompatApi mini
+        +unwrap~T~(request) Promise~T~
+    }
+
+    class CapacitorBackend {
+        +LibraryScanner library
+        +PlaylistService playlists
+        +SourceManager sources
+        +LyricService lyric
+        +PreferencesStore prefs
+        +HttpGateway http
+        +MediaSessionBridge mediaSession
+        +registerAll() void
+    }
+
+    class PlatformDetector {
+        +AppPlatform PLATFORM
+        +boolean IS_ANDROID
+        +boolean USE_WEB_AUDIO
+        +boolean USE_SPECTRUM
+        +detectPlatform() AppPlatform
+    }
+
+    %% ===== Capacitor 适配层服务 =====
+    class PreferencesStore {
+        -Preferences prefs
+        +get~T~(key) Promise~T~
+        +set~T~(key, value) Promise~void~
+        +remove(key) Promise~void~
+        +getSettings() Promise~Settings~
+        +setSettings(patch) Promise~Settings~
+        +saveLyric(songId, lyric) Promise~void~
+        +getLyric(songId) Promise~Lyric~
+    }
+
+    class HttpGateway {
+        -CapacitorHttp http
+        +get~T~(url, opts) Promise~T~
+        +post~T~(url, body, opts) Promise~T~
+    }
+
+    class LibraryScanner {
+        -MediaStorePlugin mediaStore
+        -PreferencesStore prefs
+        +scan(folders) Promise~ScanResult~
+        +importFiles(paths) Promise~Song[]~
+        +list(filter) Promise~Song[]~
+        +readMetadata(uri) Promise~Song~
+    }
+
+    class SourceManager {
+        -Map~string,MusicSource~ sources
+        -PreferencesStore settings
+        +list() Promise~SourceDescriptor[]~
+        +search(keyword, sourceId) Promise~Song[]~
+        +resolve(song) Promise~string~
+        +parseUrl(input) Promise~Song~
+        +toggle(id, enabled) Promise~void~
+    }
+
+    class MusicSource {
+        <<interface>>
+        +string id
+        +string name
+        +search(keyword) Promise~Song[]~
+        +resolve(song) Promise~Track~
+        +parseUrl(input) Promise~Song~
+    }
+
+    class NeteaseSource
+    class QQSource
+    class KugouSource
+    class BilibiliSource
+    class PublicApiSource
+
+    class LyricService {
+        -PreferencesStore prefs
+        -HttpGateway http
+        -Filesystem fs
+        -Map~string,LyricCandidate~ candidateById
+        +getForSong(song) Promise~Lyric~
+        +searchOnline(song) Promise~Lyric~
+        +searchOnlineCandidates(song) Promise~LyricCandidate[]~
+        +selectCandidate(song, id) Promise~Lyric~
+        -readLocalLrc(song) Promise~Lyric~
+        -fetchOnline(song, profile) Promise~Lyric~
+    }
+
+    class ImportExportService {
+        -PreferencesStore prefs
+        -Filesystem fs
+        +exportBackup() Promise~LismumidiaBackup~
+        +writeBackupFile() Promise~string~
+        +importBackup(json) Promise~void~
+        -validateSchema(json) boolean
+    }
+
+    %% ===== 原生插件封装（TS 侧声明） =====
+    class MediaStorePlugin {
+        <<interface>>
+        +queryAudio() Promise~Song[]~
+        +openDocuments() Promise~string[]~
+        +openDirectory() Promise~string~
+        +readLrc(uri) Promise~string~
+    }
+
+    class MediaSessionBridge {
+        <<interface>>
+        +updateState(snapshot) Promise~void~
+        +addListener(event, cb) void
+    }
+
+    %% ===== 前端 Store / Hook（复用） =====
+    class PlayerStore {
+        +Song current
+        +Song[] queue
+        +boolean playing
+        +number progress
+        +PlayMode mode
+        +playSong(song) void
+        +next() void
+        +prev() void
+        +setProgress(t) void
+    }
+
+    class LyricStore {
+        +Lyric lyric
+        +number currentIndex
+        +setLyric(lyric) void
+        +setCurrentIndex(i) void
+    }
+
+    class useAudioPlayer {
+        +HTMLAudioElement audio
+        +setAudioSource(src) void
+        +pushLyricState(force, timeOverride) void
+        +handleCommand(cmd) void
+        %% 安卓端：无 Web Audio / 无缓存兜底 / audio.src 直连
+    }
+
+    class useLyrics {
+        +searchLyricOnline(song) Promise~boolean~
+        +searchLyricCandidates(song) Promise~Result~
+    }
+
+    class MiniControlBar {
+        +render() JSX
+        %% App 内底部常驻条，频谱静态化
+    }
+
+    %% ===== 关系 =====
+    UnifiedApi --> CapacitorBackend : 委托实现
+    UnifiedApi ..> IpcResult : unwrap 解包
+    PlatformDetector ..> useAudioPlayer : USE_WEB_AUDIO=false / USE_SPECTRUM=false
+
+    CapacitorBackend --> LibraryScanner
+    CapacitorBackend --> SourceManager
+    CapacitorBackend --> LyricService
+    CapacitorBackend --> PreferencesStore
+    CapacitorBackend --> HttpGateway
+    CapacitorBackend --> MediaSessionBridge
+
+    LibraryScanner --> MediaStorePlugin
+    LibraryScanner --> PreferencesStore
+    LibraryScanner ..> Song : 产出
+
+    SourceManager o-- MusicSource : 注册表(1:n)
+    MusicSource <|.. NeteaseSource
+    MusicSource <|.. QQSource
+    MusicSource <|.. KugouSource
+    MusicSource <|.. BilibiliSource
+    MusicSource <|.. PublicApiSource
+    SourceManager --> HttpGateway : 经各 Source 发请求
+    SourceManager ..> Song : 产出/解析直链
+
+    LyricService --> HttpGateway
+    LyricService --> PreferencesStore
+    LyricService --> MediaStorePlugin : 读同名 lrc
+    LyricService ..> Lyric
+    LyricService ..> LyricCandidate
+
+    ImportExportService --> PreferencesStore
+    ImportExportService --> Filesystem
+    ImportExportService ..> LismumidiaBackup
+
+    Playlist "1" *-- "0..*" Song : songs 快照
+    Playlist "1" *-- "0..*" Song : songMap 快照
+    Lyric "1" *-- "0..*" LyricLine
+    LyricCandidate "1" *-- "0..*" LyricLine
+    PlayHistoryItem --> Song : song 快照
+    BackupData "1" *-- "0..*" Playlist
+    BackupData "1" *-- "0..*" Song
+    BackupData "1" *-- "0..*" PlayHistoryItem
+    LismumidiaBackup "1" *-- "1" BackupData
+
+    useAudioPlayer --> PlayerStore
+    useAudioPlayer --> LyricStore
+    useAudioPlayer --> UnifiedApi : api.source.resolve / api.lyric.get
+    useAudioPlayer --> MediaSessionBridge : updateState (P1)
+    useLyrics --> UnifiedApi
+    useLyrics --> LyricStore
+    MiniControlBar --> PlayerStore
+    MiniControlBar --> useAudioPlayer : handleCommand

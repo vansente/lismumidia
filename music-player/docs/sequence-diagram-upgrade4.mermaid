@@ -1,0 +1,69 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant OS as OnlineSourcesPage
+    participant GS as GlobalSearchPage
+    participant API as api/index.ts<br/>(unwrap)
+    participant SM as 主进程<br/>SourceManager
+    participant QQ as QQSource
+    participant KG as KugouSource
+    participant NE as NeteaseSearchSource
+    participant AP as useAudioPlayer<br/>(audioController)
+
+    Note over U,AP: 场景 A — 在线音乐搜歌名 → 四平台并发 → 渐进展示 → 点击 resolve → 播放（REQ-1/REQ-2/REQ-6）
+    U->>OS: 输入「难却」，按一次回车
+    OS->>OS: submit(draft) → searchStore.submit<br/>keyword + version++ + dispatch global-search
+    OS->>OS: useEffect[searchVersion] 单一路径 setTab('search')
+    GS->>GS: effect[keyword,version]：lastRun.version != version<br/>→ runSearch(trimmed)，seq++
+    GS->>API: 已启用四源逐个 api.source.search(kw, sourceId)
+    API->>SM: search(kw,'netease-search'/'qq'/'kugou'/'bilibili')
+    par 四源并发 fail-soft
+        SM->>NE: search → Song[]（中文）
+        SM->>QQ: search → data.songlist[] → Song[]（qqSongId）
+        SM->>KG: search → data.lists[] → Song[]（kugouFileHash）
+        SM->>SM: bilibili 风控 → 静默跳过
+    end
+    SM-->>GS: 各源结果（seq 一致才追加）
+    GS->>GS: appendUniqueSongs 按身份键去重 + groupSongsBySource 分组<br/>来源徽标 QQ音乐/酷狗音乐
+    U->>GS: 点击某行「播放」
+    GS->>API: api.source.resolve(song)
+    API->>SM: resolve → source.resolve → StreamProxy.register
+    SM-->>GS: http://127.0.0.1:<port>/stream/<id>
+    GS->>AP: playSolo({...song, remoteUrl})
+    AP->>AP: setAudioSource(crossOrigin→src→load) → play()
+
+    Note over U,AP: 场景 A2 — 抖音热歌池入口（REQ-2）
+    U->>OS: 切到「抖音音源」Tab → 点「抖音热歌」
+    OS->>API: api.source.hotPool()
+    API->>SM: SOURCE_DOUYIN_HOT_POOL
+    SM->>SM: DouyinHotPoolService.getHotPool()<br/>命中 TTL 缓存? 直接返回 : 三平台关键词定向 search
+    SM-->>OS: Song[]（≤30、按身份键去重）
+    OS->>OS: 按歌名/歌手本地过滤
+    U->>OS: 点击某行 → api.source.resolve(song) 按其真实 sourceId 播放
+
+    Note over U,AP: 场景 B — 点歌名搜歌词 → 多候选 → 选中展示（REQ-5）
+    U->>OS: 点「按歌名搜歌词」→ 输入歌名/歌手 → 确认
+    OS->>OS: buildLyricQuerySong(title, artist)<br/>id='lyric-query:<归一化>'
+    OS->>API: api.lyric.searchCandidates(tempSong)
+    API->>SM: LYRIC_SEARCH_CANDIDATES
+    SM->>SM: LyricService.searchOnlineCandidates<br/>网易云 limit=10 + LRCLIB → merge 上限8 + rank
+    SM-->>OS: LyricCandidate[]
+    OS->>OS: decideCandidateAction(count)
+    alt 0 份
+        OS-->>U: Toast「未检索到歌词」
+    else 1 份
+        OS->>API: api.lyric.select(tempSong, id)
+        OS->>OS: setLyric → 歌词区显示（高亮停首行）
+    else >1 份
+        OS->>OS: 打开 LyricCandidateDialog（songDuration=0）
+        U->>OS: 选中候选 → api.lyric.select → setLyric
+    end
+
+    Note over U,AP: 场景 C — playing → AnalyserNode → MINI_AUDIO_LEVEL → 迷你窗律动（REQ-8）
+    AP->>AP: rAF 采样（playing && 开关开 && 未 reduced-motion && 迷你窗开）
+    AP->>AP: analyser.getByteFrequencyData → normalizeAudioLevel(bins) → 0..1<br/>shouldEmitLevel(now, lastEmit, 30) 节流
+    AP->>API: api.mini.pushAudioLevel(level)
+    API->>SM: PLAYER_AUDIO_LEVEL
+    SM->>SM: miniHandlers 广播 MINI_AUDIO_LEVEL（迷你窗存在才发）
+    SM-->>OS: (event) MINI_AUDIO_LEVEL → useMiniPlayer 订阅 → audioLevelRef.current=level
+    OS->>OS: MiniControlBar rAF 读 ref → 改装饰层 style.transform<br/>暂停/停止/无歌曲 → 能量 0、动画静止

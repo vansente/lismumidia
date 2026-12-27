@@ -1,0 +1,72 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant Mini as MiniPlayerApp<br/>(useMiniPlayer)
+    participant Pre as preload
+    participant Main as 主进程<br/>(miniHandlers/Mirror)
+    participant Win as 主窗口<br/>(useIpcEvents)
+    participant AC as audioController<br/>(useAudioPlayer)
+    participant Audio as HTMLAudioElement
+    participant EQ as EqualizerEngine
+
+    Note over U,EQ: 场景 A — 迷你窗点击播放 → IPC → 主窗 audioController → 状态回推
+    U->>Mini: 点击播放
+    Mini->>Pre: invoke(MINI_COMMAND, {type:'toggle'})
+    Pre->>Main: ipcRenderer.invoke('mini:command')
+    Main->>Win: webContents.send(PLAYER_COMMAND, cmd)
+    Win->>AC: audioController.handleCommand(cmd)
+    alt 当前未播放
+        AC->>EQ: ensure attach(audio) 单例
+        AC->>Audio: play()
+        Audio-->>AC: play resolved
+        AC->>AC: setPlaying(true) → store 变化
+    else 当前播放中
+        AC->>Audio: pause()
+        AC->>AC: setPlaying(false)
+    end
+    AC->>Main: invoke(PLAYER_STATE_PUSH, snapshot{sequence++})
+    Main->>Main: Mirror.update(snapshot)
+    Main->>Mini: send(MINI_STATE, snapshot)
+    Mini->>Mini: sequence > lastSequence ? 渲染 : 丢弃
+    Note over Mini: 只渲染，不回发命令（无回环）
+
+    Note over U,EQ: 场景 B — 迷你窗「停止」= pause + seek(0)
+    U->>Mini: 点击停止
+    Mini->>Pre: invoke(MINI_COMMAND,{type:'stop'})
+    Pre->>Main: 转发
+    Main->>Win: send(PLAYER_COMMAND)
+    Win->>AC: handleCommand('stop')
+    AC->>Audio: pause(); currentTime=0
+    AC->>AC: setPlaying(false); setProgress(0)
+    AC->>Main: PLAYER_STATE_PUSH(snapshot)
+    Main->>Mini: MINI_STATE(snapshot)
+
+    Note over U,EQ: 场景 C — 搜索播放单曲 → resolve → 入库去重
+    U->>Win: 点击搜索结果「播放」
+    Win->>Pre: invoke(SOURCE_RESOLVE, song)
+    Pre->>Main: source:resolve
+    Main->>Main: SourceManager.resolve → proxy.register(track,song) 返回代理 URL
+    Main-->>Win: IpcResult(remoteUrl)
+    Win->>Win: playerStore.playSolo({...song, remoteUrl})
+    Note over Win: queue=[当前曲]，不含其他搜索结果
+    Win->>Pre: invoke(HISTORY_ADD, snapshot)
+    Pre->>Main: history:add
+    Main->>Main: DatabaseService.addHistory(song)
+    Main->>Main: upsertLibraryAuto(toHistorySnapshot(song))
+    Main->>Main: songIdentityKey 查重 → 存在更新/不存在插入
+    Main-->>Win: IpcResult(void)
+    Win->>AC: currentId 变化 → 切歌 effect
+    AC->>Audio: src=remoteUrl (crossOrigin) → load() → play()
+    Audio-->>EQ: MediaElementAudioSourceNode 链路（仅创建一次）
+    EQ-->>Audio: 滤波后声音 → destination
+
+    Note over U,EQ: 场景 D — 均衡器预设切换（设置页 / 迷你窗）
+    U->>Mini: 选择音效预设 rock
+    Mini->>Pre: invoke(MINI_COMMAND, {type:'equalizer', value:'rock'})
+    Pre->>Main: 转发
+    Main->>Main: settings.set({equalizerPreset:'rock'})
+    Main->>Win: send(PLAYER_COMMAND, {type:'equalizer', value:'rock'})
+    Win->>AC: applyEqualizer('rock')
+    AC->>EQ: applyPresetToFilters(filters, 'rock')
+    EQ->>EQ: low.gain=+6; mid.gain=-2; high.gain=+5
+    EQ-->>Audio: 滤波链路生效（音量/播放状态不变）

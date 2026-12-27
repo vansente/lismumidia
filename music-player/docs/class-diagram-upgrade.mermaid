@@ -1,0 +1,170 @@
+classDiagram
+    class Settings {
+        +musicFolders: string[]
+        +volume: number
+        +playMode: PlayMode
+        +theme: ThemeToken
+        +backgroundImagePath: string
+        +weatherEffectsEnabled: boolean
+        +equalizerPreset: EqualizerPreset
+        +autoLibraryEnabled: boolean
+        +hideBackgroundWhenEffectsOn: boolean
+        +lyric: LyricStyle
+        +shortcuts: Record~ShortcutAction,string~
+    }
+    class ThemeToken {
+        <<enumeration>>
+        dark
+        midnight
+        ocean
+        forest
+        sunset
+    }
+    class EqualizerPreset {
+        <<enumeration>>
+        off
+        bass
+        surround
+        pop
+        rock
+        acoustic
+    }
+    class PlayerState {
+        +current: Song
+        +queue: Song[]
+        +currentIndex: number
+        +mode: PlayMode
+        +playing: boolean
+        +progress: number
+        +duration: number
+        +volume: number
+        +muted: boolean
+        +play(song, queue) void
+        +playSolo(song) void
+        +next() void
+        +prev() void
+    }
+    class AudioController {
+        +play() void
+        +pause() void
+        +toggle() void
+        +stop() void
+        +seek(time) void
+        +setVolume(v) void
+        +setMute(m) void
+        +setMode(m) void
+        +applyEqualizer(p) void
+        +pushState() void
+        +handleCommand(cmd) void
+        +handleAction(a) void
+    }
+    class EqualizerEngine {
+        -ctx: AudioContext
+        -source: MediaElementAudioSourceNode
+        -low: BiquadFilterNode
+        -mid: BiquadFilterNode
+        -high: BiquadFilterNode
+        -attached: boolean
+        +attach(audio) void
+        +applyPreset(p) void
+        +destroy() void
+    }
+    class PlayerStateSnapshot {
+        +current: Song
+        +playing: boolean
+        +progress: number
+        +duration: number
+        +volume: number
+        +muted: boolean
+        +mode: PlayMode
+        +equalizerPreset: EqualizerPreset
+        +sequence: number
+    }
+    class MiniCommand {
+        +type: MiniCommandType
+        +value: number|string|boolean
+    }
+    class MiniStateMirror {
+        -snapshot: PlayerStateSnapshot
+        +update(s) void
+        +get() PlayerStateSnapshot
+        +broadcastToMini() void
+    }
+    class MiniWindowManager {
+        -win: BrowserWindow
+        +create() BrowserWindow
+        +get() BrowserWindow
+        +close() void
+    }
+    class DatabaseService {
+        +upsertLibraryAuto(song) void
+        +upsertSong(song) void
+        +listSongs(filter) Song[]
+        +addHistory(song) void
+        +deleteSong(id) void
+    }
+    class AudioCacheService {
+        +onCommitted: (song)=>void
+        +commitFile(tmp, final) void
+        +createCacheSink(song, mime) CacheSink
+    }
+    class StreamProxyService {
+        +register(track, song) string
+        -handleRequest(req, res) void
+    }
+    class WeatherStore {
+        +weather: WeatherInfo
+        +city: string
+        +loading: boolean
+        +load() Promise
+    }
+    class WeatherEffects {
+        +effect: WeatherEffect
+        +enabled: boolean
+        +render() JSX
+    }
+    class SongIdentity {
+        <<module>>
+        +songIdentityKey(song) string
+    }
+    class HistoryUtil {
+        <<module>>
+        +historyDedupeKey(song) string
+        +toHistorySnapshot(song) Song
+    }
+    class AudioCacheUtil {
+        <<module>>
+        +audioCacheIdentity(song) string
+        +audioCacheKey(song) string
+    }
+    class ThemeFactory {
+        <<module>>
+        +createAppTheme(token) Theme
+        +applyCssVariables(token) void
+    }
+    class IPC {
+        <<module>>
+        +IPC: Record~string,string~
+        +wrapIpc(fn) IpcResult
+    }
+
+    Settings --> ThemeToken : theme
+    Settings --> EqualizerPreset : equalizerPreset
+    PlayerState "1" --> "0..*" Song : queue
+    AudioController ..> PlayerState : mutates
+    AudioController --> EqualizerEngine : applyEqualizer
+    AudioController ..> PlayerStateSnapshot : pushState
+    EqualizerEngine --> EqualizerPreset : applies
+    MiniStateMirror "1" o-- "1" PlayerStateSnapshot : holds
+    MiniWindowManager ..> MiniStateMirror : broadcasts
+    DatabaseService ..> SongIdentity : dedupe by
+    DatabaseService ..> HistoryUtil : toHistorySnapshot
+    AudioCacheService --> DatabaseService : onCommitted upsert
+    StreamProxyService --> AudioCacheService : CORS + cache
+    WeatherEffects --> WeatherStore : subscribes
+    WeatherStore ..> WeatherInfo : holds
+    ThemeFactory ..> Settings : reads theme
+    HistoryUtil ..> SongIdentity : delegates
+    AudioCacheUtil ..> SongIdentity : delegates
+    IPC ..> MiniStateMirror : PLAYER_STATE_PUSH
+    AudioController ..> IPC : PLAYER_COMMAND out

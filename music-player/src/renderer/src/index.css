@@ -1,0 +1,168 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* UPGRADE5 REQ-6：首帧同步淡蓝主题，避免浅色默认下的深色闪屏；随后由 DynamicThemeProvider 覆盖 */
+  color-scheme: light;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --app-bg: 234 244 255;
+  --app-panel: 244 249 255;
+  --app-elevated: 255 255 255;
+  --app-accent: 90 169 230;
+  --app-accent-dark: 44 122 184;
+  --app-text: 27 51 80;
+  --app-muted: 91 122 153;
+  --app-divider: 91 122 153;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: rgb(var(--app-bg));
+  color: rgb(var(--app-text));
+  overflow: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--app-muted) / 0.32);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--app-muted) / 0.55);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 分层：背景图 0 → 天气特效 1 → 可读性遮罩 2 → 内容 3 */
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.app-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: transparent;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.app-effects {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.app-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  /* 主题色遮罩：保证文字可读的同时让背景图可见（降低不透明度以透出壁纸） */
+  background: rgb(var(--app-bg) / 0.46);
+}
+.app-content {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+}
+.app-content-plain {
+  position: relative;
+  height: 100%;
+}
+
+/* 天气特效：只用 transform/opacity，少量 DOM，不抢占指针事件 */
+.weather-effect {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.35;
+}
+.weather-sun {
+  position: absolute;
+  top: 6%;
+  right: 8%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 145, 0.95) 0%, rgba(255, 187, 78, 0.45) 42%, transparent 72%);
+  animation: sun-pulse 8s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.weather-raindrop {
+  position: absolute;
+  top: -12%;
+  width: 2px;
+  height: 42px;
+  border-radius: 2px;
+  background: linear-gradient(to bottom, transparent, rgba(125, 211, 252, 0.9));
+  animation: rain-fall linear infinite;
+  will-change: transform, opacity;
+}
+.weather-snowflake {
+  position: absolute;
+  top: -6%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.65);
+  animation: snow-fall linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes sun-pulse {
+  from { transform: scale(0.94); opacity: 0.65; }
+  to { transform: scale(1.08); opacity: 1; }
+}
+@keyframes rain-fall {
+  from { transform: translate3d(0, -10vh, 0); }
+  to { transform: translate3d(-24px, 115vh, 0); }
+}
+@keyframes snow-fall {
+  from { transform: translate3d(0, -8vh, 0); }
+  to { transform: translate3d(36px, 112vh, 0); }
+}
+
+/* 桌面歌词窗：窗口本身透明，只有拖拽条与文字可见，不跟随换肤 */
+.lyric-window,
+.lyric-window body,
+.lyric-window #root {
+  background: transparent !important;
+  color: #ffffff;
+  overflow: hidden;
+  user-select: none;
+}
+
+.lyric-drag-bar {
+  -webkit-app-region: drag;
+  cursor: move;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-sun,
+  .weather-raindrop,
+  .weather-snowflake {
+    animation: none !important;
+  }
+}

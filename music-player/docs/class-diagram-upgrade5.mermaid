@@ -1,0 +1,192 @@
+classDiagram
+    class IPC {
+        <<module>>
+        +PLAYER_AUDIO_LEVEL: string
+        +MINI_AUDIO_LEVEL: string
+        +wrapIpc(fn): IpcResult
+    }
+    class ElectronAPI {
+        <<interface>>
+        +mini.pushAudioLevel(levels: number | number[]): Promise~IpcResult~void~~
+        +on.miniAudioLevel(listener: (levels: number[]) => void): Function
+    }
+    class api {
+        <<module>>
+        +mini.pushAudioLevel(levels: number | number[]): Promise~void~
+        +on.miniAudioLevel(listener: (levels: number[]) => void): Function
+    }
+    class audioLevelUtil {
+        <<module>>
+        +MINI_AUDIO_LEVEL_FPS: number
+        +SPECTRUM_BAND_COUNT: number
+        +SPECTRUM_FFT_SIZE: number
+        +normalizeAudioLevel(bins): number
+        +buildSpectrumBands(bins, bandCount?): number[]
+        +normalizeSpectrumPayload(payload, bandCount?): number[]
+        +clampSpectrum(payload, bandCount?): number[]
+        +spectrumBarColor(index, bandCount?): string
+        +shouldEmitLevel(now, lastEmit, fps?): boolean
+    }
+    class equalizerEngine {
+        <<singleton>>
+        +runtime: EqualizerRuntime
+        +attach(audio): void
+        +ensureAttached(audio, settings): boolean
+        +resume(): Promise~void~
+        +getAnalyser(): AnalyserNode | null
+        +destroy(): void
+    }
+    class useAudioPlayer {
+        <<module>>
+        +audioController: AudioController
+        +readAnalyserLevel(analyser, buffer): number
+        +readAnalyserSpectrum(analyser, buffer, bandCount?): number[]
+        -ensureWebAudio(): void
+        -unlockOnGesture(): void
+        -sampleAndPushSpectrum(): void
+    }
+    class miniHandlers {
+        <<module>>
+        +registerMiniHandlers(deps): void
+        -handlePlayerAudioLevel(payload): void
+    }
+    class useMiniPlayer {
+        <<module>>
+        +state: PlayerStateSnapshot
+        +spectrumRef: MutableRefObject~number[]~
+        +audioLevelRef: MutableRefObject~number~
+        +command(cmd): void
+    }
+    class MiniControlBar {
+        +state: PlayerStateSnapshot
+        +spectrumRef?: MutableRefObject~number[]~
+        +audioLevelRef?: MutableRefObject~number~
+        -barRefs: MutableRefObject~(HTMLDivElement|null)[]~
+        -dotRefs: MutableRefObject~(HTMLDivElement|null)[]~
+        -renderSpectrumFrame(): void
+    }
+    class resolveAppIconPath {
+        <<function>>
+        +resolveAppIconPath(): string | null
+    }
+    class TrayService {
+        +create(): void
+        -tray: Tray | null
+        -showWindow(): void
+        -refreshMenu(): void
+    }
+    class BrowserWindowIcon {
+        <<config>>
+        +mainWindow.icon: string | undefined
+        +miniWindow.icon: string | undefined
+    }
+    class SongContextMenu {
+        +anchor: {x, y} | null
+        +song: Song | null
+        +playlists: Playlist[]
+        +showDelete?: boolean
+        +playLabel?: string
+        +onPlay(song): void
+        +onDelete(song): void
+    }
+    class PlayerBar {
+        -menuAnchor: {x, y} | null
+        -menuSong: Song | null
+        -contextMenuHandlers: SearchContextMenuHandlers
+        +handleSongContextMenu(event): void
+        +replayCurrent(song): void
+    }
+    class createSearchContextMenuHandlers {
+        <<function>>
+        +createSearchContextMenuHandlers(deps): SearchContextMenuHandlers
+    }
+    class searchUtils {
+        <<module>>
+        +SOURCE_GROUP_ORDER: readonly string[]
+        +sourceBadgeLabel(sourceId): string
+        +appendUniqueSongs(existing, incoming): Song[]
+        +groupSongsBySource(songs): SongGroup[]
+    }
+    class GlobalSearchPage {
+        -results: Song[]
+        -groups: SongGroup[]
+        -emptystate: string
+        +runSearch(keyword): Promise~void~
+    }
+    class QQSource {
+        +mapQqSong(item, addedAt?): Song | null
+        -isQqPaidPayload(item): boolean
+        +search(keyword, options?): Promise~Song[]~
+        +resolve(song): Promise~ResolvedTrack~
+    }
+    class KugouSource {
+        +mapKugouSong(item, addedAt?): Song | null
+        -isKugouPaidPayload(item): boolean
+        +search(keyword, options?): Promise~Song[]~
+        +resolve(song): Promise~ResolvedTrack~
+    }
+    class ThemeToken {
+        <<enumeration>>
+        dark
+        midnight
+        ocean
+        forest
+        sunset
+        lightblue
+    }
+    class ThemePalette {
+        +mode: 'light' | 'dark'
+        +primary: string
+        +bg: string
+        +panel: string
+        +text: string
+        +rgb: ThemeRgb
+    }
+    class themeTokens {
+        <<module>>
+        +THEME_TOKENS: Record~ThemeToken, ThemePalette~
+        +THEME_TOKEN_ORDER: readonly ThemeToken[]
+        +THEME_LABELS: Record~ThemeToken, string~
+        +normalizeThemeToken(value): ThemeToken
+    }
+    class createAppTheme {
+        <<function>>
+        +createAppTheme(token): Theme
+    }
+    class DynamicThemeProvider {
+        +createAppTheme(token): Theme
+        +setCssVariables(rgb): void
+        +setColorScheme(mode): void
+    }
+    class Settings {
+        +theme: ThemeToken
+        +miniRhythmMotionEnabled: boolean
+    }
+
+    audioLevelUtil <.. useAudioPlayer : buildSpectrumBands / normalizeSpectrumPayload
+    audioLevelUtil <.. miniHandlers : normalizeSpectrumPayload
+    audioLevelUtil <.. useMiniPlayer : normalizeSpectrumPayload
+    audioLevelUtil <.. MiniControlBar : spectrumBarColor
+    equalizerEngine <.. useAudioPlayer : getAnalyser / getByteFrequencyData
+    useAudioPlayer ..> api : mini.pushAudioLevel
+    api ..> ElectronAPI : wraps
+    ElectronAPI ..> IPC : channels
+    IPC <.. miniHandlers : ipcMain.handle
+    miniHandlers ..> ElectronAPI : MINI_AUDIO_LEVEL broadcast
+    useMiniPlayer ..> api : on.miniAudioLevel
+    MiniControlBar --> useMiniPlayer : spectrumRef
+    resolveAppIconPath <.. TrayService : createFromPath + fallback
+    resolveAppIconPath <.. BrowserWindowIcon : icon path
+    PlayerBar --> SongContextMenu : showDelete=false, playLabel=重新播放
+    PlayerBar ..> createSearchContextMenuHandlers : handlers
+    createSearchContextMenuHandlers ..> SongContextMenu : callbacks
+    GlobalSearchPage ..> searchUtils : groups / SOURCE_GROUP_ORDER
+    GlobalSearchPage --> SongContextMenu : showDelete default true
+    QQSource ..> GlobalSearchPage : free Song[]
+    KugouSource ..> GlobalSearchPage : free Song[]
+    ThemeToken <.. ThemePalette : key
+    themeTokens --> ThemePalette : THEME_TOKENS
+    themeTokens --> ThemeToken : ORDER / LABELS
+    createAppTheme ..> themeTokens : palette.mode
+    DynamicThemeProvider --> createAppTheme : MUI Theme + colorScheme
+    Settings --> ThemeToken : theme = lightblue

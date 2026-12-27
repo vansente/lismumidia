@@ -1,0 +1,81 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant LV as LyricView<br/>(renderer)
+    participant UL as useLyrics<br/>searchLyricCandidates
+    participant API as api/index.ts<br/>(unwrap)
+    participant Pre as preload
+    participant LH as 主进程<br/>lyricHandlers
+    participant LS as LyricService
+    participant DB as DatabaseService
+    participant LD as LyricCandidateDialog
+    participant LYS as useLyricStore
+    participant AP as useAudioPlayer<br/>(audioController)
+
+    Note over U,AP: 场景 A — 点「重新检索歌词」→ 多候选弹窗 → 选择 → 缓存 → 同步
+    U->>LV: 点击「重新检索歌词」
+    LV->>UL: searchLyricCandidates(song)
+    UL->>API: api.lyric.searchCandidates(song)
+    API->>Pre: invoke(LYRIC_SEARCH_CANDIDATES, song)
+    Pre->>LH: ipcRenderer.invoke
+    LH->>LS: searchOnlineCandidates(song)
+    LS->>LS: 重置 candidateById<br/>cleanTitleForLyricSearch
+    LS->>LS: 网易云 search limit=10 → 取前5 id 逐取 lrc<br/>LRCLIB /api/search 补充<br/>mergeCandidates(上限8) + rankLyricCandidates
+    LS-->>LH: LyricCandidate[]
+    LH-->>API: IpcResult(ok, candidates)
+    API-->>UL: LyricCandidate[]
+    UL->>UL: decideCandidateAction(count)
+    alt count === 0
+        UL-->>LV: 'none' → Toast「未检索到歌词」
+    else count === 1
+        UL->>API: api.lyric.select(song, candidates[0].id)
+        API->>Pre: invoke(LYRIC_SELECT, song, id)
+        Pre->>LH: ipcRenderer.invoke
+        LH->>LS: selectCandidate(song, id)
+        LS->>DB: saveBoth(song, lyric)（songId+身份键双写）
+        LS-->>LH: Lyric
+        LH-->>API: IpcResult(ok, Lyric)
+        API-->>UL: Lyric
+        UL->>LYS: setLyric(result)
+    else count > 1
+        UL-->>LV: 'choose' + candidates → 打开弹窗
+        LV->>LD: 渲染候选列表（歌名/歌手/专辑/时长/来源/时长接近徽标）
+        U->>LD: 点击某候选
+        LD->>LV: onSelect(candidate)
+        LV->>API: api.lyric.select(song, candidate.id)
+        API->>Pre: invoke(LYRIC_SELECT, song, id)
+        Pre->>LH: ipcRenderer.invoke
+        LH->>LS: selectCandidate(song, id)
+        LS->>DB: saveBoth(song, lyric)
+        LS-->>LH: Lyric
+        LH-->>API: IpcResult(ok, Lyric)
+        API-->>LV: Lyric
+        LV->>LYS: setLyric(result) → 关闭弹窗
+    end
+    Note over AP: lyricStore.lyric 变化订阅 → pushLyricState(true)<br/>按 audio.currentTime + getActiveLyricIndex 重算<br/>内嵌/桌面歌词 ≤300ms 高亮一致
+
+    Note over U,AP: 场景 B — 网络音源 Tab 并发聚合三免费源
+    participant NSV as NetworkSourceView
+    participant SM as SourceManager
+    participant NSS as NeteaseSearchSource
+    participant CC as CcmixterSource
+    participant PA as PublicApiSource
+
+    U->>NSV: 输入关键词回车 / 点搜索
+    NSV->>NSV: enabledFree = 已启用的<br/>netease-search/ccmixter/public-api
+    alt 三个免费源全禁用
+        NSV-->>NSV: EmptyState「请在设置 → 音源管理中启用」
+    else 至少一个启用
+        NSV->>API: 对每个免费源 api.source.search(kw, sourceId)（Promise.allSettled 并发）
+        API->>SM: search(kw, 'netease-search')
+        API->>SM: search(kw, 'ccmixter')
+        API->>SM: search(kw, 'public-api')
+        par 三源并发
+            SM->>NSS: search(kw) → Song[]（中文歌）
+            SM->>CC: search(kw) → Song[]（英文/instrumental）
+            SM->>PA: search(kw, {timeoutMs:5000}) → Song[] | 超时静默 []
+        end
+        SM-->>NSV: 各源结果（任一失败/超时不阻塞其余）
+        NSV->>NSV: groupSongsBySource 按来源分组 + sourceBadgeLabel 渲染
+        U->>NSV: 点击某行播放 → api.source.resolve(song)
+    end

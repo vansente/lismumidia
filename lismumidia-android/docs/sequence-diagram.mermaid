@@ -1,0 +1,105 @@
+%% lismumidia 安卓版核心调用流程（合并版）
+%% 三条链路：① 四平台搜索 ② 点播放(音源解析→audio.src直连→媒体通知栏) ③ 歌词检索→缓存→高亮
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant UI as React 页面/组件
+    participant ST as Zustand Store
+    participant API as api (index.ts)
+    participant SM as SourceManager / LyricService (TS)
+    participant HG as HttpGateway (CapacitorHttp)
+    participant NAT as Capacitor 原生层
+    participant EXT as 平台公开接口
+    participant AU as HTMLAudioElement
+    participant PF as PreferencesStore
+    participant MS as MediaSessionPlugin (Native)
+
+    %% ========== 链路 1：四平台搜索 ==========
+    Note over U,EXT: 链路① 四平台搜索 → Capacitor Http → 解析 → 结果列表
+    U->>UI: 输入关键词并搜索
+    UI->>ST: searchStore.search(keyword)
+    ST->>API: api.source.search(keyword)
+    API->>SM: search(keyword, enabledSources)
+    par 网易云
+        SM->>HG: get(searchApi, {headers, timeoutMs})
+        HG->>NAT: CapacitorHttp.get()
+        NAT->>EXT: HTTPS 请求(原生层, 无 WebView CORS)
+        EXT-->>NAT: JSON
+        NAT-->>HG: HttpResponse
+        HG-->>SM: 解析 JSON → Song[]
+    and QQ / 酷狗 / B站
+        SM->>HG: get(...) 并行
+        HG->>NAT: CapacitorHttp.get()
+        NAT->>EXT: HTTPS 请求
+        EXT-->>NAT: JSON
+        NAT-->>HG: HttpResponse
+        HG-->>SM: 解析 → Song[]
+    end
+    SM-->>API: Promise.allSettled 聚合(单源失败静默降级)
+    API-->>ST: unwrap(IpcResult) → Song[]
+    ST-->>UI: setState(results)
+    UI-->>U: 结果列表(标题/歌手/时长/来源)
+
+    %% ========== 链路 2：点播放 ==========
+    Note over U,MS: 链路② 点播放 → 音源解析 → audio.src 直连 → 媒体通知栏
+    U->>UI: 点击歌曲(本地/在线)
+    UI->>ST: playerStore.playSong(song) → current/queue
+    ST->>UI: currentId 变化触发 useAudioPlayer 切歌 effect
+    alt source=local(本地)
+        UI->>UI: src = song.filePath (content:// 或 Filesystem URI)
+    else 在线(四平台)
+        UI->>API: api.source.resolve(song)
+        API->>SM: resolve(song)
+        SM->>HG: get(真实地址接口)
+        HG->>NAT: CapacitorHttp.get()
+        NAT->>EXT: HTTPS 请求
+        EXT-->>NAT: 音频直链
+        NAT-->>HG: HttpResponse
+        HG-->>SM: 提取 http(s) 直链
+        SM-->>API: 直链 URL (不注册 StreamProxy)
+        API-->>UI: unwrap → url
+        UI->>UI: src = url (不设 crossOrigin)
+    end
+    UI->>AU: audio.src = src; audio.load()
+    Note right of AU: 安卓端无 Web Audio EQ<br/>audio.play() 为唯一出声路径<br/>setMediaPlaybackRequiresUserGesture(false)
+    UI->>AU: audio.play()
+    AU-->>UI: timeupdate / loadedmetadata → store
+    UI->>API: api.mini.pushState(snapshot) (App内迷你条)
+    UI->>MS: updateState(snapshot) [P1] 同步通知栏
+    MS->>MS: MediaSession 更新(封面/标题/控制按钮)
+    MS-->>UI: addListener('command') 用户点通知栏「下一曲」
+    UI->>ST: handleCommand(next) → next() → 回到切歌 effect
+
+    %% ========== 链路 3：歌词检索与高亮 ==========
+    Note over U,AU: 链路③ 歌词检索 → Capacitor Http → Preferences 缓存 → 高亮
+    U->>UI: 打开歌词页 / 切歌
+    UI->>API: api.lyric.get(song)
+    API->>SM: LyricService.getForSong(song)
+    SM->>PF: getLyric(song.id) / 身份键缓存
+    alt 缓存命中
+        PF-->>SM: Lyric
+    else 本地同名 .lrc
+        SM->>NAT: Filesystem.readFile(同目录同名.lrc)
+        NAT-->>SM: lrc 文本 → parseLrc → Lyric
+        SM->>PF: saveLyric(双写 songId + 身份键)
+    else 联网检索
+        SM->>HG: get(网易云公开歌词 API, {Referer, timeout})
+        HG->>NAT: CapacitorHttp.get()
+        NAT->>EXT: HTTPS 请求
+        EXT-->>NAT: JSON(lrc.lyric)
+        NAT-->>HG: HttpResponse
+        alt 无结果/失败 → LRCLIB 兜底
+            SM->>HG: get(LRCLIB /api/get 或 /api/search)
+            HG->>NAT: CapacitorHttp.get()
+            NAT->>EXT: HTTPS 请求
+            EXT-->>NAT: syncedLyrics
+            NAT-->>HG: HttpResponse
+        end
+        HG-->>SM: 文本 → parseLrc → Lyric
+        SM->>PF: saveLyric(轻量KV缓存, 不落磁盘文件)
+    end
+    SM-->>API: Lyric {lines, offsetMs}
+    API-->>UI: unwrap → lyricStore.setLyric()
+    UI->>UI: lyricStore.lyric 变化订阅 → pushLyricState(force)
+    UI->>UI: getActiveLyricIndex(lines, audio.currentTime, offsetMs) → currentIndex
+    UI->>UI: lyricStore.setCurrentIndex → 逐句高亮 (seek 后 ≤300ms 同步)

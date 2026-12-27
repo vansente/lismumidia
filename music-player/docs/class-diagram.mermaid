@@ -1,0 +1,190 @@
+classDiagram
+    direction LR
+
+    class Song {
+        +string id
+        +string title
+        +string artist
+        +string album
+        +number duration
+        +number bitrate
+        +SongSourceType source
+        +string sourceId
+        +string filePath
+        +string remoteUrl
+        +string bvid
+        +number addedAt
+    }
+    class Playlist {
+        +string id
+        +string name
+        +string[] songIds
+        +boolean isSystem
+        +number createdAt
+        +number updatedAt
+    }
+    class Lyric {
+        +string songId
+        +LyricLine[] lines
+        +number offsetMs
+        +string source
+    }
+    class LyricLine {
+        +number time
+        +string text
+    }
+    class Settings {
+        +string[] musicFolders
+        +number volume
+        +PlayMode playMode
+        +LyricStyle lyric
+        +Record enabledSources
+        +Record shortcuts
+        +string bilibiliCookie
+    }
+
+    class DatabaseService {
+        -Database db
+        +init() void
+        +upsertSong(song Song) void
+        +listSongs(filter string) Song[]
+        +deleteSong(id string) void
+        +createPlaylist(name string) Playlist
+        +renamePlaylist(id string, name string) void
+        +deletePlaylist(id string) void
+        +addToPlaylist(pid string, sid string) void
+        +toggleFavorite(sid string) void
+        +addHistory(sid string) void
+        +saveLyric(lyric Lyric) void
+        +saveQueue(songIds string[]) void
+    }
+    class SettingsService {
+        -Store store
+        +get() Settings
+        +set(patch Partial~Settings~) void
+        +getDefault() Settings
+    }
+    class MetadataService {
+        +readTags(filePath string) Partial~Song~
+        +extractCover(filePath string) string
+    }
+    class LibraryScanner {
+        -MetadataService meta
+        -DatabaseService db
+        +scan(folders string[], onProgress Function) ScanResult
+        +importFiles(paths string[]) Song[]
+        -incrementalUpdate(dbSet Set, files string[]) void
+    }
+    class PlaylistService {
+        -DatabaseService db
+        +create(name string) Playlist
+        +rename(id string, name string) void
+        +remove(id string) void
+        +toggleFavorite(sid string) void
+        +listRecent() PlayHistoryItem[]
+    }
+    class LyricService {
+        -DatabaseService db
+        +getForSong(song Song) Lyric
+        -readLocalLrc(song Song) Lyric
+        -fetchOnline(song Song) Lyric
+    }
+    class StreamProxyService {
+        -Map~string,ResolvedTrack~ tracks
+        -Server server
+        +start() number
+        +register(track ResolvedTrack) string
+        +handleRange(req, res) void
+        +cleanupExpired() void
+    }
+    class SourceManager {
+        -Map~string,MusicSource~ sources
+        -SettingsService settings
+        -StreamProxyService proxy
+        +register(source MusicSource) void
+        +list() MusicSource[]
+        +search(keyword string) Promise~Song[]~
+        +resolve(song Song) Promise~string~
+        +parseUrl(input string) Promise~Song~
+        +toggle(id string, enabled boolean) void
+    }
+
+    class MusicSource {
+        <<interface>>
+        +string id
+        +string name
+        +isEnabled() boolean
+        +search(keyword string, options SearchOptions) Promise~Song[]~
+        +resolve(song Song) Promise~ResolvedTrack~
+        +parseUrl(input string) Promise~Song~
+    }
+    class PublicApiSource {
+        +string id
+        +search(keyword string) Promise~Song[]~
+        +resolve(song Song) Promise~ResolvedTrack~
+    }
+    class BilibiliSource {
+        +string id
+        +search(keyword string) Promise~Song[]~
+        +resolve(song Song) Promise~ResolvedTrack~
+        +parseUrl(input string) Promise~Song~
+        -extractBV(input string) string
+        -getPlayUrl(bvid string, cid string) ResolvedTrack
+    }
+    class IPCBridge {
+        <<preload>>
+        +library Object
+        +playlist Object
+        +source Object
+        +lyric Object
+        +settings Object
+    }
+    class PlayerStore {
+        <<zustand>>
+        +Song current
+        +Song[] queue
+        +PlayMode mode
+        +boolean playing
+        +number progress
+        +number volume
+        +play(song Song) void
+        +next() void
+        +prev() void
+        +setProgress(t number) void
+    }
+    class useAudioPlayer {
+        -HTMLAudioElement audio
+        +attach() void
+        +play() void
+        +pause() void
+        +seek(t number) void
+        +setVolume(v number) void
+    }
+    class LyricWindow {
+        +create() BrowserWindow
+        +sendState(payload LyricUpdatePayload) void
+        +startDrag() void
+        +setIgnoreMouseEvents(v boolean) void
+    }
+
+    MusicSource <|.. PublicApiSource : 实现
+    MusicSource <|.. BilibiliSource : 实现
+    SourceManager o-- MusicSource : 注册/管理
+    SourceManager --> StreamProxyService : 使用
+    SourceManager --> SettingsService : 读取开关
+    BilibiliSource --> StreamProxyService : 代理音频流
+    PublicApiSource --> StreamProxyService : 代理音频流
+
+    LibraryScanner --> MetadataService : 使用
+    LibraryScanner --> DatabaseService : 写入
+    PlaylistService --> DatabaseService : 使用
+    LyricService --> DatabaseService : 缓存
+    LyricService ..> Lyric : 产出
+    Lyric "1" *-- "n" LyricLine : 包含
+    Playlist "1" o-- "n" Song : songIds 引用
+    Song ..> Lyric : 关联
+
+    IPCBridge ..> PlayerStore : 渲染层调用
+    IPCBridge ..> SourceManager : IPC 转发
+    PlayerStore --> useAudioPlayer : 驱动
+    useAudioPlayer ..> LyricWindow : 经 IPC 推送歌词状态

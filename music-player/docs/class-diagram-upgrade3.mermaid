@@ -1,0 +1,114 @@
+classDiagram
+    class LyricCandidate {
+        +id: string
+        +title: string
+        +artist: string
+        +album: string
+        +duration: number
+        +source: "netease"|"lrclib"
+        +lines: LyricLine[]
+        +offsetMs: number
+    }
+    class EqualizerCustomGains {
+        +low: number
+        +mid: number
+        +high: number
+    }
+    class Settings {
+        +equalizerPreset: EqualizerPreset
+        +equalizerCustomGains?: EqualizerCustomGains
+    }
+    class LyricCandidateUtil {
+        <<module>>
+        +toNeteaseCandidate(input): LyricCandidate
+        +toLrclibCandidate(input): LyricCandidate
+        +mergeCandidates(list, limit): LyricCandidate[]
+        +rankLyricCandidates(cands, song): LyricCandidate[]
+        +isDurationClose(a, b): boolean
+        +decideCandidateAction(count): "none"|"apply"|"choose"
+    }
+    class LyricService {
+        -db: DatabaseService
+        -candidateById: Map~string, LyricCandidate~
+        +getForSong(song): Promise~Lyric~
+        +searchOnline(song): Promise~Lyric~
+        +searchOnlineCandidates(song): Promise~LyricCandidate[]
+        +selectCandidate(song, candidateId): Promise~Lyric~
+        -saveBoth(song, lyric): void
+    }
+    class IPC {
+        <<module>>
+        +IPC.LYRIC_SEARCH_CANDIDATES: string
+        +IPC.LYRIC_SELECT: string
+        +wrapIpc(fn): IpcResult
+    }
+    class ElectronAPI_lyric {
+        +searchCandidates(song): Promise~IpcResult~LyricCandidate[]~~
+        +select(song, candidateId): Promise~IpcResult~Lyric~
+    }
+    class useLyrics {
+        <<module>>
+        +searchLyricOnline(song): Promise~boolean~
+        +searchLyricCandidates(song): Promise~"none"|"applied"|"choose"~
+    }
+    class LyricCandidateDialog {
+        +candidates: LyricCandidate[]
+        +onSelect(candidate): void
+    }
+    class LyricView {
+        +onSearch(): Promise
+        +desktop: boolean
+    }
+    class NetworkSourceView {
+        +FREE_SOURCE_IDS: string[]
+        +search(value): Promise
+        -results: Song[]
+    }
+    class SourceManager {
+        +search(keyword, sourceId?): Song[]
+        +list(): SourceDescriptor[]
+    }
+    class PublicApiSource {
+        +search(keyword): Song[]
+        +PUBLIC_API_SEARCH_TIMEOUT_MS: number
+    }
+    class EqualizerPresets {
+        <<module>>
+        +EQUALIZER_PRESETS: Record
+        +EQUALIZER_LABELS: Record
+        +EQUALIZER_CUSTOM_DEFAULTS: EqualizerCustomGains
+        +clampGain(v): number
+        +normalizeCustomGains(v): EqualizerCustomGains
+        +applyPresetToFilters(filters, preset, customGains?): void
+        +isEqualizerPreset(v): boolean
+    }
+    class equalizerEngine {
+        +runtime: EqualizerRuntime
+        +applyPreset(preset, customGains?): void
+    }
+    class EqualizerSettings {
+        +select(preset): void
+        +onGainChange(band, value): void
+    }
+    class mergeSettingsWithDefaults {
+        <<module>>
+        +mergeSettingsWithDefaults(defaults, stored): Settings
+    }
+
+    LyricService --> LyricCandidate : returns
+    LyricService ..> LyricCandidateUtil : merge/rank
+    LyricService ..> IPC : via lyricHandlers
+    ElectronAPI_lyric ..> IPC : exposes channels
+    useLyrics ..> ElectronAPI_lyric : searchCandidates/select
+    useLyrics --> LyricCandidateUtil : decideCandidateAction
+    LyricView --> useLyrics : searchLyricCandidates
+    LyricView --> LyricCandidateDialog : opens on >1
+    LyricCandidateDialog ..> LyricCandidate : renders
+    NetworkSourceView ..> SourceManager : search(keyword, sourceId)
+    SourceManager ..> PublicApiSource : delegates (5s timeout)
+    EqualizerPresets --> EqualizerCustomGains : normalize
+    equalizerEngine ..> EqualizerPresets : applyPresetToFilters
+    EqualizerSettings ..> equalizerEngine : applyPreset(custom)
+    EqualizerSettings ..> mergeSettingsWithDefaults : patch
+    Settings --> EqualizerCustomGains : field
+    Settings --> EqualizerPreset : field

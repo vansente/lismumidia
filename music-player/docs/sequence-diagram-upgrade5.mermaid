@@ -1,0 +1,81 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant AP as useAudioPlayer<br/>(audioController)
+    participant EQ as equalizerEngine<br/>(AnalyserNode)
+    participant API as api/index.ts<br/>(unwrap / 静默降级)
+    participant MH as 主进程<br/>miniHandlers
+    participant UM as useMiniPlayer
+    participant MC as MiniControlBar<br/>(16 柱 + 光点)
+    participant GS as GlobalSearchPage
+    participant SM as 主进程<br/>SourceManager
+    participant QQ as QQSource
+    participant KG as KugouSource
+    participant PB as PlayerBar
+    participant SCM as SongContextMenu
+    participant TP as TrayService<br/>+ resolveAppIconPath
+
+    Note over U,MC: 链路 A — 播放 → AnalyserNode 16 段对数分桶 → PLAYER_AUDIO_LEVEL 上行 → MINI_AUDIO_LEVEL 下行 → 迷你窗 16 柱渲染（REQ-1）
+    U->>AP: 点击歌曲（pointerdown 手势栈）
+    AP->>AP: ensureWebAudio / unlockOnGesture（手势栈内、早于 audio.play()）<br/>仅 attach+resume，绝不改时序
+    AP->>EQ: ensureAttached(audio, settings) → attach<br/>source→low→mid→high→analyser(fftSize=512)→destination
+    AP->>AP: audio.play()（出声红线）
+    loop rAF + shouldEmitLevel(now, lastEmit, 30fps)
+        AP->>EQ: getAnalyser() + runtime.levelBuffer
+        EQ-->>AP: getByteFrequencyData(buffer)（256 bins）
+        AP->>AP: readAnalyserSpectrum → buildSpectrumBands(buffer,16)<br/>对数分桶 + 各段均值 + 增益 + clamp 0..1
+        AP->>API: api.mini.pushAudioLevel(number[] 16 段)
+        API->>MH: IPC.PLAYER_AUDIO_LEVEL（number | number[]）
+        MH->>MH: normalizeSpectrumPayload(payload,16)<br/>旧单值 → 均匀能量；异常 → 全零
+        MH->>UM: webContents.send(IPC.MINI_AUDIO_LEVEL, number[])
+        UM->>UM: spectrumRef.current = normalizeSpectrumPayload(bands,16)<br/>写 ref，不触发 setState
+        UM->>MC: 暴露 spectrumRef
+        MC->>MC: rAF 直改 16 个柱 style.height + 16 个光点 style.opacity/scale<br/>色相 0→120 红→黄→绿；pointer-events:none
+    end
+    Note over AP,MC: 暂停/停止/无歌曲/律动开关关/reduced-motion/MINI_CLOSED → 推 16 段全零、停 rAF、光点熄灭（不影响播放与音频图）
+
+    Note over U,GS: 链路 B — 搜索 → 付费过滤 → 固定分组排序 → B站置顶展示（REQ-4/REQ-5）
+    U->>GS: 输入关键词并回车
+    GS->>API: 已启用音源逐个 api.source.search(kw, sourceId)
+    API->>SM: SOURCE_SEARCH
+    par 四源并发 fail-soft
+        SM->>QQ: mapQqSong(fee / pay_type / privilege > 0 → null)
+        QQ-->>SM: 免费 Song[]
+        SM->>KG: mapKugouSong(PayType / Privilege / privilege > 0 → null)
+        KG-->>SM: 免费 Song[]
+        SM->>SM: 网易云 fee===1 跳过 / B站无付费概念
+    end
+    SM-->>GS: 各源免费结果（requestSeq 一致才追加）
+    GS->>GS: appendUniqueSongs 按身份键去重
+    GS->>GS: groupSongsBySource → SOURCE_GROUP_ORDER 固定排序<br/>bilibili > netease-search > qq > kugou > 其它(稳定)
+    GS-->>U: B站分组置顶 + 来源徽标不变；全空显示「已自动跳过付费 / VIP 歌曲」
+    Note over SM,GS: 漏网付费曲点击时 resolve 抛 SourceError('VIP_OR_PAID') → 中文 Toast，不破解、不静默
+
+    Note over U,PB: 链路 C — 当前播放歌曲信息区右键菜单（REQ-3，Q-5/Q-6）
+    U->>PB: 在左侧紧凑「歌名·歌手」区右键
+    PB->>PB: preventDefault + 记录 {clientX,clientY} + current Song 快照
+    PB->>SCM: showDelete=false, playLabel='重新播放', handlers, playlists
+    SCM-->>U: 重新播放 / 收藏·取消收藏 / 下一首播放 / 加入队列 / 加入「歌单名」
+    alt 重新播放
+        U->>SCM: 点击「重新播放」
+        SCM->>PB: onPlay(current)
+        PB->>AP: audioController.seek(0) + audioController.play()<br/>不重建音频图、不重复 attach
+    else 收藏 / 加入歌单 / 下一首播放 / 加入队列
+        U->>SCM: 点击对应项
+        SCM->>PB: createSearchContextMenuHandlers（完整 Song 快照）
+        PB->>PB: toggleFavorite / addSong / playNext / appendToQueue（当前曲幂等）
+        PB-->>U: Toast 提示
+    end
+    Note over PB,SCM: 切歌 effect 关闭菜单；无当前曲右键不弹菜单
+
+    Note over U,TP: 链路 D — 托盘图标初始化与恢复窗口（REQ-2）
+    TP->>TP: resolveAppIconPath() 依次尝试 appPath/build/icon.ico、resourcesPath/icon.ico、cwd/build/icon.ico
+    alt 命中真实 .ico
+        TP->>TP: nativeImage.createFromPath(iconPath) → Tray + BrowserWindow.icon
+    else 缺失（单测/异常环境）
+        TP->>TP: 回退 nativeImage.createFromDataURL(TRAY_ICON_DATA)
+    end
+    U->>TP: 关闭主窗口（最小化到托盘：开）
+    TP->>TP: mainWindow.hide()，托盘图标常驻
+    U->>TP: 双击托盘图标 / 右键「显示lismumidia」
+    TP->>TP: mainWindow.show() + restore() + focus()

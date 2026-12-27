@@ -1,0 +1,38 @@
+appId: com.windows.musicplayer
+productName: lismumidia
+directories:
+  output: dist-electron
+  buildResources: build
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!docs/*'
+  - '!electron.vite.config.ts'
+  - '!tsconfig*.json'
+  - '!*.md'
+  - out/**/*
+  - package.json
+# buildResources 默认不进 app 包，显式携带供运行时 process.resourcesPath 探测
+extraResources:
+  - from: build/icon.ico
+    to: icon.ico
+asarUnpack:
+  - node_modules/better-sqlite3/**
+# UPGRADE5 REQ-2：托盘/任务栏/安装包图标统一使用真实多尺寸 ICO
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: '${productName}-${version}-setup.${ext}'
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: lismumidia
+# 本机无 VS C++ 工作负载，better-sqlite3 无法原生编译：关闭打包期 rebuild，
+# 避免 electron-builder 因原生重建失败而中断产包。运行时 DatabaseService 会在
+# SqliteAdapter 构造失败时自动降级到 electron-store 的 JSON 适配器，功能保持一致。
+npmRebuild: false
