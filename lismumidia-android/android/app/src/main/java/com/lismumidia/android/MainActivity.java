@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         initialPlugins.add(MediaSessionPlugin.class);
         initialPlugins.add(AudioProxyPlugin.class);
         initialPlugins.add(MushcCachePlugin.class);
+        initialPlugins.add(SplashAdPlugin.class);
         super.onCreate(savedInstanceState);
         WebView webView = getBridge().getWebView();
         if (webView != null) {

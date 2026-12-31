@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Button, Chip, IconButton, List, ListItemButton, ListItemText, TextField, Typography,
 } from '@mui/material';
@@ -6,10 +6,13 @@ import LinkIcon from '@mui/icons-material/Link';
 import SearchIcon from '@mui/icons-material/Search';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
+import FavoriteIcon from '@mui/icons-material/Favorite';
 import ShuffleIcon from '@mui/icons-material/Shuffle';
 import type { Song } from '@shared/types/models';
 import { api } from '../../api';
 import { usePlayerStore } from '../../store/playerStore';
+import { usePlaylistStore } from '../../store/playlistStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { showToast } from '../common/ToastHost';
 import EmptyState from '../common/EmptyState';
@@ -38,6 +41,8 @@ export default function BilibiliSourceView(): JSX.Element {
   const [searched, setSearched] = useState(false);
   const enabled = useSettingsStore((state) => state.settings.enabledSources.bilibili !== false);
   const cookieConfigured = Boolean(useSettingsStore((state) => state.settings.bilibiliCookie));
+  const favorites = usePlaylistStore((state) => state.favorites);
+  const favoriteIds = useMemo(() => new Set(favorites.map((song) => song.id)), [favorites]);
 
   const ensureEnabled = useCallback((): boolean => {
     if (useSettingsStore.getState().settings.enabledSources.bilibili === false) {
@@ -130,6 +135,13 @@ export default function BilibiliSourceView(): JSX.Element {
     showToast(`已加入播放队列：${song.title}`, 'success');
   };
 
+  /** 搜索结果行内喜欢/取消喜欢：传完整歌曲存快照，网络/B站歌曲不在曲库也能收藏 */
+  const toggleFavorite = (song: Song): void => {
+    void usePlaylistStore.getState().toggleFavorite(song).then((isFavorite) => {
+      showToast(isFavorite ? `已喜欢：${song.title}` : `已取消喜欢：${song.title}`, isFavorite ? 'success' : 'info');
+    }).catch(() => showToast('操作失败，请稍后重试'));
+  };
+
   /**
    * 随机播放：将当前搜索结果洗牌打乱，从随机一首开始按打乱后的顺序播放。
    * 实现语义为「洗牌一次 + 随机起始下标 + 顺序播放」，兼顾随机感与可预期的列表推进。
@@ -220,7 +232,9 @@ export default function BilibiliSourceView(): JSX.Element {
               随机播放
             </Button>
           </Box>
-          <List className="min-h-0 min-w-0 flex-1 overflow-auto" dense disablePadding>
+          <List className="min-h-0 min-w-0 flex-1 overflow-auto" dense disablePadding
+            sx={{ scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}
+          >
             {results.map((song) => (
               <ListItemButton
                 key={song.id}
@@ -235,6 +249,17 @@ export default function BilibiliSourceView(): JSX.Element {
                   secondaryTypographyProps={{ noWrap: true, fontSize: 12 }}
                   sx={{ minWidth: 0, mr: 0.5 }}
                 />
+                <IconButton
+                  size="small"
+                  aria-label={favoriteIds.has(song.id) ? `取消喜欢：${song.title}` : `喜欢：${song.title}`}
+                  sx={{ flexShrink: 0, color: favoriteIds.has(song.id) ? 'error.main' : undefined }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleFavorite(song);
+                  }}
+                >
+                  {favoriteIds.has(song.id) ? <FavoriteIcon fontSize="small" /> : <FavoriteBorderIcon fontSize="small" />}
+                </IconButton>
                 <IconButton
                   size="small"
                   aria-label={`加入播放队列：${song.title}`}

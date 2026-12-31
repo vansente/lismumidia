@@ -12,11 +12,11 @@ export interface SidebarProps {
   onNavigate: (page: PageKey) => void;
 }
 
-/** 顶部导航顺序：播放（取代原曲库首位） → 在线 → 喜欢 → 歌单 */
+/** 顶部导航顺序：播放 → 喜欢 → 搜索 → 歌单 */
 const NAV_ITEMS: Array<{ key: PageKey; label: string; icon: JSX.Element }> = [
   { key: 'playback', label: '播放', icon: <QueueMusicIcon sx={{ fontSize: 20 }} /> },
-  { key: 'online', label: '在线', icon: <CloudQueueIcon sx={{ fontSize: 20 }} /> },
   { key: 'favorites', label: '喜欢', icon: <FavoriteIcon sx={{ fontSize: 20 }} /> },
+  { key: 'online', label: '搜索', icon: <CloudQueueIcon sx={{ fontSize: 20 }} /> },
   { key: 'playlists', label: '歌单', icon: <PlaylistPlayIcon sx={{ fontSize: 20 }} /> },
 ];
 

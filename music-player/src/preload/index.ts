@@ -47,6 +47,7 @@ const electronAPI: ElectronAPI = {
     addHistory: (song) => invoke(IPC.HISTORY_ADD, song),
     historyList: () => invoke(IPC.HISTORY_LIST),
     clearHistory: () => invoke(IPC.HISTORY_CLEAR),
+    removeHistoryItem: (song) => invoke(IPC.HISTORY_REMOVE_ITEM, song),
     saveQueue: (songIds) => invoke(IPC.QUEUE_SAVE, songIds),
   },
   source: {

@@ -55,6 +55,11 @@ export class PlaylistService {
     this.db.clearHistory();
   }
 
+  /** 删除单条历史：按曲目身份去重键匹配，兼容未写入去重键的旧数据 */
+  removeHistoryItem(song: Song | string): void {
+    this.db.removeHistoryItem(song);
+  }
+
   saveQueue(songIds: string[]): void {
     this.db.saveQueue(songIds);
   }

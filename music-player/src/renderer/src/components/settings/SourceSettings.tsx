@@ -5,7 +5,13 @@ import { api } from '../../api';
 import { useSettingsStore } from '../../store/settingsStore';
 import { showToast } from '../common/ToastHost';
 
-/** 音源管理：启用/禁用插件与可选 B站/抖音 Cookie（仅本机保存） */
+/**
+ * 音源管理：启用/禁用插件与可选 B站/抖音 Cookie（仅本机保存）。
+ * 与安卓版对齐：界面隐藏 B站与抖音音源开关（两者默认保持启用，不影响实际播放与搜索），
+ * 其余音源开关照常展示。
+ */
+/** 界面隐藏的音源：开关不展示，但保持默认启用状态 */
+const HIDDEN_SOURCE_IDS = new Set(['bilibili', 'douyin']);
 export default function SourceSettings(): JSX.Element {
   const [sources, setSources] = useState<SourceDescriptor[]>([]);
   const enabledSources = useSettingsStore((state) => state.settings.enabledSources);
@@ -30,7 +36,7 @@ export default function SourceSettings(): JSX.Element {
   return (
     <Box className="flex flex-col gap-3">
       <Typography variant="subtitle1">可插拔音源</Typography>
-      {sources.map((source) => (
+      {sources.filter((source) => !HIDDEN_SOURCE_IDS.has(source.id)).map((source) => (
         <Box key={source.id} className="rounded-lg border border-divider/20 p-3">
           <FormControlLabel
             control={<Switch checked={source.enabled} onChange={(event) => toggle(source.id, event.target.checked)} />}

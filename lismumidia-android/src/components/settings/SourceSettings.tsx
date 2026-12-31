@@ -6,7 +6,9 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { showToast } from '../common/ToastHost';
 import { loadMusicFreeIndex, type MusicFreePluginInfo } from '../../api/capacitor/sources/musicFree';
 
-/** 音源管理：启用/禁用 B站/抖音音源、可选 Cookie（仅本机保存）与 MusicFree 插件配置 */
+/** 音源管理：可插拔音源开关（隐藏 B站/抖音，仅保留 MusicFree，两者默认保持启用）、可选 Cookie（仅本机保存）与 MusicFree 插件配置 */
+/** 界面隐藏的音源：开关不展示，但保持默认启用状态，不影响实际播放与搜索 */
+const HIDDEN_SOURCE_IDS = new Set(['bilibili', 'douyin']);
 export default function SourceSettings(): JSX.Element {
   const [sources, setSources] = useState<SourceDescriptor[]>([]);
   const enabledSources = useSettingsStore((state) => state.settings.enabledSources);
@@ -72,7 +74,7 @@ export default function SourceSettings(): JSX.Element {
   return (
     <Box className="flex flex-col gap-3">
       <Typography variant="subtitle1">可插拔音源</Typography>
-      {sources.map((source) => (
+      {sources.filter((source) => !HIDDEN_SOURCE_IDS.has(source.id)).map((source) => (
         <Box key={source.id} className="rounded-lg border border-divider/20 p-3">
           <FormControlLabel
             control={<Switch checked={source.enabled} onChange={(event) => toggle(source.id, event.target.checked)} />}

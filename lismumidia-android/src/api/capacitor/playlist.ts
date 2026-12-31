@@ -149,6 +149,20 @@ export class PlaylistService {
     return this.getRecent();
   }
 
+  /**
+   * 删除单条历史：按曲目身份键匹配（网络歌曲 id 每次搜索都变化，
+   * 按身份键才能稳定命中最近写入的那一条），保留其余记录。
+   */
+  async removeHistoryItem(song: Song | string): Promise<void> {
+    const songId = typeof song === 'string' ? song : song.id;
+    if (!songId) {
+      return;
+    }
+    const key = historyDedupeKey(typeof song === 'string' ? songId : song);
+    const recent = (await this.getRecent()).filter((item) => historyDedupeKey(item) !== key);
+    await preferencesStore.set(PREF_KEYS.recent, recent);
+  }
+
   async clearHistory(): Promise<void> {
     await preferencesStore.set(PREF_KEYS.recent, []);
   }

@@ -38,6 +38,8 @@ export interface StoreAdapter {
   putHistory(item: PlayHistoryItem): void;
   /** 只清 history 表/数组，不动收藏、歌单、曲库、歌词缓存与队列 */
   clearHistory(): void;
+  /** 删除单条历史（按曲目身份去重键匹配，兼容未写入去重键的旧数据） */
+  removeHistoryItem(song: Song | string): void;
   getLyric(songId: string): Lyric | null;
   putLyric(lyric: Lyric): void;
   getQueue(): string[];
@@ -351,6 +353,14 @@ class SqliteAdapter implements StoreAdapter {
     this.db.prepare('DELETE FROM history').run();
   }
 
+  /** 按曲目身份去重键删除单条历史；兼容未写入去重键的旧数据（回退 songId 匹配） */
+  removeHistoryItem(song: Song | string): void {
+    const songId = typeof song === 'string' ? song : song.id;
+    const key = historyDedupeKey(song);
+    // dedupeKey 缺失的旧记录用 songId 兜底匹配，与 putHistory 的去重口径保持一致
+    this.db.prepare('DELETE FROM history WHERE dedupeKey = ? OR (dedupeKey IS NULL AND songId = ?)').run(key, songId);
+  }
+
   getLyric(songId: string): Lyric | null {
     const row = this.db.prepare('SELECT * FROM lyric_cache WHERE songId = ?').get(songId) as Record<string, unknown> | undefined;
     if (!row) {
@@ -623,6 +633,14 @@ class JsonAdapter implements StoreAdapter {
     });
   }
 
+  /** 按曲目身份去重键删除单条历史；无快照的旧数据其去重键自然回退为 songId，与 putHistory 口径一致 */
+  removeHistoryItem(song: Song | string): void {
+    const key = historyDedupeKey(song);
+    this.mutate((data) => {
+      data.history = data.history.filter((entry) => historyDedupeKey(entry) !== key);
+    });
+  }
+
   getLyric(songId: string): Lyric | null {
     return this.store.get('lyricCache')[songId] ?? null;
   }
@@ -888,6 +906,11 @@ export class DatabaseService {
   /** 只清空播放历史；收藏、歌单、曲库、歌词缓存与播放队列均保持不变 */
   clearHistory(): void {
     this.getAdapter().clearHistory();
+  }
+
+  /** 删除单条历史：按曲目身份去重键匹配，收藏/歌单/曲库/队列/磁盘文件全部保留 */
+  removeHistoryItem(song: Song | string): void {
+    this.getAdapter().removeHistoryItem(song);
   }
 
   saveLyric(lyric: Lyric): void {

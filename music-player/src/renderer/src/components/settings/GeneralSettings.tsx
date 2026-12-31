@@ -7,6 +7,7 @@ import { api } from '../../api';
 import { useSettingsStore } from '../../store/settingsStore';
 import { formatSize } from '../../utils/format';
 import { showToast } from '../common/ToastHost';
+import { APP_AUTHOR, APP_VERSION, APP_DISCLAIMER } from '../../version';
 
 const MODES: Array<{ value: PlayMode; label: string }> = [
   { value: 'sequence', label: '顺序播放' },
@@ -177,6 +178,19 @@ export default function GeneralSettings(): JSX.Element {
         <Box>
           <Button size="small" color="warning" variant="outlined" onClick={clearCache}>清空缓存</Button>
         </Box>
+      </Box>
+
+      <Box className="flex flex-col gap-1 border-t border-divider/20 pt-3">
+        <Typography variant="subtitle1">关于</Typography>
+        <Typography variant="body2" color="text.secondary">
+          作者：{APP_AUTHOR}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          版本号：{APP_VERSION}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          免责声明：{APP_DISCLAIMER}
+        </Typography>
       </Box>
     </Box>
   );

@@ -14,7 +14,7 @@ import type { LyricCandidate } from '@shared/types/models';
 import BilibiliSourceView from '../components/sources/BilibiliSourceView';
 
 /**
- * 在线音乐页：B 站音乐检索 + 歌词检索，并提供「随机听」入口。
+ * 搜索页：B 站音乐检索 + 歌词检索，并提供「随机听」入口。
  * 随机听聚合 B 站与已启用的 MusicFree 插件搜索结果，洗牌后随机播放。
  */
 export default function OnlineSourcesPage(): JSX.Element {
@@ -134,7 +134,7 @@ export default function OnlineSourcesPage(): JSX.Element {
         sx={{ px: { xs: 1.5, sm: 2 }, pt: { xs: 1.5, sm: 2 }, pb: 1, minWidth: 0 }}
       >
         <Box className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <Typography variant="h6" noWrap sx={{ fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>在线音乐</Typography>
+          <Typography variant="h6" noWrap sx={{ fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>搜索</Typography>
           <Typography variant="caption" className="min-w-0 truncate text-muted">仅显示 B 站音乐</Typography>
         </Box>
         <Box className="mt-2 flex w-full gap-2">

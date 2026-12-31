@@ -80,6 +80,12 @@ export const api = {
         await unwrap(bridge().playlist.clearHistory());
       }
     },
+    /** 删除单条历史；桥不可用时静默成功（单测 / 非 Electron 环境） */
+    removeHistoryItem: async (song: Song | string) => {
+      if (isBridgeAvailable()) {
+        await unwrap(bridge().playlist.removeHistoryItem(song));
+      }
+    },
     saveQueue: (songIds: string[]) => persistQueue(songIds),
   },
   source: {

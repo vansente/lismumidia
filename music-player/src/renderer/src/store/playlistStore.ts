@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PlayHistoryItem, Playlist, Song } from '@shared/types/models';
+import { historyDedupeKey } from '@shared/utils/history';
 import { api } from '../api';
 
 export interface PlaylistState {
@@ -17,6 +18,8 @@ export interface PlaylistState {
   addHistory: (song: Song | string) => Promise<void>;
   /** 只清历史播放记录；其它 store 字段（收藏/歌单/当前歌单）保持不变 */
   clearHistory: () => Promise<void>;
+  /** 删除单条历史；其它 store 字段（收藏/歌单/当前歌单）保持不变 */
+  removeHistoryItem: (song: Song | string) => Promise<void>;
   select: (id: string | null) => void;
 }
 
@@ -82,6 +85,14 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
     await api.playlist.clearHistory();
     // 只清历史镜像：不 reload，避免覆盖收藏/歌单等其它本地状态
     set({ recent: [] });
+  },
+
+  removeHistoryItem: async (song) => {
+    await api.playlist.removeHistoryItem(song);
+    // 只移除单条历史镜像：不 reload，避免覆盖收藏/歌单等其它本地状态
+    const songId = typeof song === 'string' ? song : song.id;
+    const key = historyDedupeKey(typeof song === 'string' ? songId : song);
+    set({ recent: get().recent.filter((item) => historyDedupeKey(item) !== key) });
   },
 
   select: (currentPlaylistId) => set({ currentPlaylistId }),

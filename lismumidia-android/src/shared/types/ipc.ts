@@ -210,6 +210,7 @@ export interface ElectronAPI {
     toggleFavorite: (song: Song | string) => Promise<IpcResult<boolean>>;
     addHistory: (song: Song | string) => Promise<IpcResult<void>>;
     historyList: () => Promise<IpcResult<PlayHistoryItem[]>>;
+    removeHistoryItem: (song: Song | string) => Promise<IpcResult<void>>;
     clearHistory: () => Promise<IpcResult<void>>;
     saveQueue: (songIds: string[]) => Promise<IpcResult<void>>;
     /** 保存/读取上次播放状态（曲目/队列/进度），重启后从上次记录续播 */

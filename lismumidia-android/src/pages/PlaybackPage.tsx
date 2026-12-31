@@ -1,48 +1,34 @@
 import { useMemo, useState } from 'react';
-import { Box, Button, Tab, Tabs, Typography, useMediaQuery } from '@mui/material';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import { Box, Button, Tab, Tabs, Typography } from '@mui/material';
 import QueueMusicIcon from '@mui/icons-material/QueueMusic';
 import HistoryIcon from '@mui/icons-material/History';
-import LibraryMusicIcon from '@mui/icons-material/LibraryMusic';
-import ClearAllIcon from '@mui/icons-material/ClearAll';
-import type { Song } from '@shared/types/models';
 import { usePlayerStore } from '../store/playerStore';
 import { usePlaylistStore } from '../store/playlistStore';
-import { useLibraryStore } from '../store/libraryStore';
-import { getPlayingSong, getUpcomingSongs, resolveHistorySongs } from '../utils/playback';
+import { resolveHistorySongs } from '../utils/playback';
 import SongList from '../components/library/SongList';
-import ScanImportBar from '../components/library/ScanImportBar';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 
-type PlaybackTab = 'library' | 'queue';
-const TAB_INDEX: Record<PlaybackTab, number> = { library: 0, queue: 1 };
-const TAB_KEY = (['library', 'queue'] as PlaybackTab[]);
+type PlaybackTab = 'queue' | 'history';
+const TAB_INDEX: Record<PlaybackTab, number> = { queue: 0, history: 1 };
+const TAB_KEY = (['queue', 'history'] as PlaybackTab[]);
 
 /**
- * 播放列表（合并原「歌曲库」与「播放列表」）：
- * - 「我的曲库」Tab：扫描/导入 + 曲库列表（原歌曲库全部功能）
- * - 「播放队列」Tab：当前播放 / 即将播放 / 历史播放记录（整页纵向滚动卡片）
+ * 播放页：
+ * - 「播放列表」Tab：完整播放列表（当前播放与队列合并为一个列表，当前曲目高亮）
+ * - 「历史播放记录」Tab：最近播放过的歌曲（原「我的曲库」功能已移除）
  */
 export default function PlaybackPage(): JSX.Element {
-  const [tab, setTab] = useState<PlaybackTab>('library');
-  const [pendingLibraryRemove, setPendingLibraryRemove] = useState<Song | null>(null);
+  const [tab, setTab] = useState<PlaybackTab>('queue');
   const [clearOpen, setClearOpen] = useState(false);
   const [historyClearOpen, setHistoryClearOpen] = useState(false);
-  const compact = useMediaQuery('(max-width: 639px)');
-  const current = usePlayerStore((state) => state.current);
   const queue = usePlayerStore((state) => state.queue);
-  const currentIndex = usePlayerStore((state) => state.currentIndex);
   const recent = usePlaylistStore((state) => state.recent);
-  const allSongs = useLibraryStore((state) => state.songs);
-  const scanProgress = useLibraryStore((state) => state.scanProgress);
 
-  const playing = useMemo(() => getPlayingSong(current, queue, currentIndex), [current, queue, currentIndex]);
-  const upcoming = useMemo(() => getUpcomingSongs(queue, currentIndex), [queue, currentIndex]);
-  const history = useMemo(() => resolveHistorySongs(recent, allSongs), [recent, allSongs]);
-  const playingList = useMemo(() => (playing ? [playing] : []), [playing]);
+  // 历史记录以写入时的歌曲快照为准，曲库已移除，快照缺失的旧数据跳过
+  const history = useMemo(() => resolveHistorySongs(recent, []), [recent]);
 
-  /** 窄屏清空按钮只显示图标，但保留 aria-label 与原有 store 调用 */
-  const clearButtonSx = { minWidth: compact ? 36 : undefined, px: compact ? 1 : undefined, flexShrink: 0 };
+  /** 清空按钮：统一用文字显示 */
+  const clearButtonSx = { minWidth: 56, px: 1.5, flexShrink: 0 };
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
@@ -51,7 +37,7 @@ export default function PlaybackPage(): JSX.Element {
         noWrap
         sx={{ px: { xs: 1.5, sm: 4 }, py: { xs: 1, sm: 2 }, fontSize: { xs: '1.05rem', sm: '1.25rem' } }}
       >
-        播放列表
+        播放
       </Typography>
       <Tabs
         value={TAB_INDEX[tab]}
@@ -62,157 +48,100 @@ export default function PlaybackPage(): JSX.Element {
         sx={{ px: { xs: 0.5, sm: 2 }, borderBottom: 1, borderColor: 'divider', minWidth: 0, maxWidth: '100%' }}
       >
         <Tab
-          icon={<LibraryMusicIcon fontSize="small" />}
+          icon={<QueueMusicIcon fontSize="small" />}
           iconPosition="start"
-          label="我的曲库"
+          label="播放列表"
           sx={{ minWidth: 0, px: { xs: 0.5, sm: 2 }, fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
         />
         <Tab
-          icon={<QueueMusicIcon fontSize="small" />}
+          icon={<HistoryIcon fontSize="small" />}
           iconPosition="start"
-          label="播放队列"
+          label="历史播放记录"
           sx={{ minWidth: 0, px: { xs: 0.5, sm: 2 }, fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
         />
       </Tabs>
 
-      {tab === 'library' ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ScanImportBar />
-          <Box className="flex shrink-0 justify-end px-3 pt-1 sm:px-4">
-            <Button
-              size="small"
-              aria-label="清空曲库"
-              sx={clearButtonSx}
-              startIcon={compact ? undefined : <ClearAllIcon />}
-              disabled={allSongs.length === 0}
-              onClick={() => setClearOpen(true)}
-            >
-              {compact ? <ClearAllIcon fontSize="small" /> : '清空曲库'}
-            </Button>
-          </Box>
-          <div className="min-h-0 min-w-0 flex-1">
-            <SongList
-              songs={allSongs}
-              scanProgress={scanProgress}
-              onRemove={(index) => setPendingLibraryRemove(allSongs[index] ?? null)}
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-4 pt-2 sm:px-4">
-          {/* 当前播放 */}
-          <section className="mb-3 rounded-lg border border-divider/20 bg-panel/50 p-2 sm:p-3">
-            <Box className="flex h-9 min-w-0 items-center gap-1">
-              <PlayArrowIcon fontSize="small" sx={{ color: 'primary.main', flexShrink: 0 }} />
-              <Typography variant="subtitle2" noWrap className="min-w-0 truncate">
-                当前播放（{playingList.length}）
-              </Typography>
-              {currentIndex >= 0 ? (
-                <Button
-                  size="small"
-                  aria-label="移除当前播放"
-                  sx={{ ...clearButtonSx, ml: 'auto' }}
-                  startIcon={compact ? undefined : <ClearAllIcon />}
-                  onClick={() => usePlayerStore.getState().removeFromQueue(currentIndex)}
-                >
-                  {compact ? <ClearAllIcon fontSize="small" /> : '移除当前'}
-                </Button>
-              ) : null}
-            </Box>
-            <div className="h-[160px] min-w-0 sm:h-[200px]">
-              <SongList
-                songs={playingList}
-                showContextMenu={false}
-                emptyTitle="当前没有播放的歌曲"
-                emptyDescription="在列表中点按歌曲开始播放"
-                onRemove={currentIndex >= 0 ? () => usePlayerStore.getState().removeFromQueue(currentIndex) : undefined}
-              />
-            </div>
-          </section>
-
-          {/* 即将播放 */}
-          <section className="mb-3 rounded-lg border border-divider/20 bg-panel/50 p-2 sm:p-3">
-            <Box className="flex h-9 min-w-0 items-center gap-1">
+      {tab === 'queue' ? (
+        <div className="min-h-0 min-w-0 flex-1 px-3 pb-4 pt-2 sm:px-4">
+          {/* 播放列表：当前播放与队列合并为单一列表，当前曲目在行内高亮；列表撑满可用空间 */}
+          <section className="flex h-full min-h-0 flex-col rounded-lg border border-divider/20 bg-panel/50 p-2 sm:p-3">
+            <Box className="flex h-9 shrink-0 min-w-0 items-center gap-1">
               <QueueMusicIcon fontSize="small" sx={{ color: 'primary.main', flexShrink: 0 }} />
               <Typography variant="subtitle2" noWrap className="min-w-0 truncate">
-                即将播放（{upcoming.length}）
+                播放列表（{queue.length}）
               </Typography>
               <Button
                 size="small"
-                aria-label="清空队列"
+                aria-label="清空列表"
                 sx={{ ...clearButtonSx, ml: 'auto' }}
-                startIcon={compact ? undefined : <ClearAllIcon />}
                 disabled={queue.length === 0}
-                onClick={() => usePlayerStore.getState().clearQueue()}
+                onClick={() => setClearOpen(true)}
               >
-                {compact ? <ClearAllIcon fontSize="small" /> : '清空队列'}
+                清空
               </Button>
             </Box>
-            <div className="h-[200px] min-w-0 sm:h-[280px]">
+            <div className="min-h-0 min-w-0 flex-1">
               <SongList
-                songs={upcoming}
-                emptyTitle="队列中没有待播放歌曲"
-                emptyDescription="在歌曲菜单选择「下一首播放」或「加入播放队列」"
-                // upcoming 是 queue 的切片，播放/删除时必须换算回完整队列的真实下标
-                onPlay={(_song, index) => usePlayerStore.getState().playQueue(queue, currentIndex + 1 + index)}
-                onRemove={(index) => usePlayerStore.getState().removeFromQueue(currentIndex + 1 + index)}
+                songs={queue}
+                showContextMenu={false}
+                emptyTitle="播放列表为空"
+                emptyDescription="搜索歌曲后加入播放队列，或直接播放一首歌曲"
+                onPlay={(_song, index) => usePlayerStore.getState().playQueue(queue, index)}
+                onRemove={(index) => usePlayerStore.getState().removeFromQueue(index)}
+                onToggleFavorite={(song) => {
+                  void usePlaylistStore.getState().toggleFavorite(song);
+                }}
               />
             </div>
           </section>
-
-          {/* 历史播放记录 */}
-          <section className="rounded-lg border border-divider/20 bg-panel/50 p-2 sm:p-3">
-            <Box className="flex h-9 min-w-0 items-center gap-1">
+        </div>
+      ) : (
+        <div className="min-h-0 min-w-0 flex-1 px-3 pb-4 pt-2 sm:px-4">
+          {/* 历史播放记录：列表撑满可用空间 */}
+          <section className="flex h-full min-h-0 flex-col rounded-lg border border-divider/20 bg-panel/50 p-2 sm:p-3">
+            <Box className="flex h-9 shrink-0 min-w-0 items-center gap-1">
               <HistoryIcon fontSize="small" sx={{ color: 'primary.main', flexShrink: 0 }} />
               <Typography variant="subtitle2" noWrap className="min-w-0 truncate">
                 历史播放记录（{history.length}）
               </Typography>
               <Button
                 size="small"
-                aria-label="清空历史"
+                aria-label="清空列表"
                 sx={{ ...clearButtonSx, ml: 'auto' }}
-                startIcon={compact ? undefined : <ClearAllIcon />}
                 disabled={history.length === 0}
                 onClick={() => setHistoryClearOpen(true)}
               >
-                {compact ? <ClearAllIcon fontSize="small" /> : '清空历史'}
+                清空
               </Button>
             </Box>
-            <div className="h-[200px] min-w-0 sm:h-[280px]">
+            <div className="min-h-0 min-w-0 flex-1">
               <SongList
                 songs={history}
                 emptyTitle="暂无播放记录"
                 emptyDescription="播放过的歌曲会记录在这里"
+                onPlay={(song) => usePlayerStore.getState().playSolo(song)}
+                onRemove={(index) => {
+                  const song = history[index];
+                  if (song) {
+                    void usePlaylistStore.getState().removeHistoryItem(song);
+                  }
+                }}
               />
             </div>
           </section>
         </div>
       )}
 
-      {/* 曲库行内删除二次确认：只移除曲库记录，磁盘文件与收藏/歌单快照保留 */}
-      <ConfirmDialog
-        open={Boolean(pendingLibraryRemove)}
-        title="从曲库移除歌曲"
-        message={`确定要从曲库移除「${pendingLibraryRemove?.title ?? ''}」吗？磁盘文件不会被删除。`}
-        onCancel={() => setPendingLibraryRemove(null)}
-        onConfirm={() => {
-          const song = pendingLibraryRemove;
-          setPendingLibraryRemove(null);
-          if (song) {
-            void useLibraryStore.getState().removeSong(song.id);
-          }
-        }}
-      />
-      {/* 清空曲库二次确认：强调不删磁盘文件、不动其它数据 */}
+      {/* 清空列表二次确认：停播并清空整个播放列表 */}
       <ConfirmDialog
         open={clearOpen}
-        title="清空曲库"
-        message="将清空曲库中的全部歌曲，不会删除磁盘文件；收藏、歌单、歌词缓存与播放队列不受影响。"
+        title="清空播放列表"
+        message="将清空整个播放列表并停止播放；收藏、歌单与历史播放记录不会受影响。"
         confirmText="确认清空"
         onCancel={() => setClearOpen(false)}
         onConfirm={() => {
           setClearOpen(false);
-          void useLibraryStore.getState().clearAll();
+          usePlayerStore.getState().clearQueue();
         }}
       />
       {/* 清空历史二次确认：只清播放记录，不动收藏/歌单/曲库/队列/当前播放 */}

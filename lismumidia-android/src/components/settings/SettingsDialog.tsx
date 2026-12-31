@@ -4,11 +4,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import { useSettingsStore } from '../../store/settingsStore';
 import GeneralSettings from './GeneralSettings';
 import AppearanceSettings from './AppearanceSettings';
-import LyricSettings from './LyricSettings';
 import SourceSettings from './SourceSettings';
 import DataTransferSettings from './DataTransferSettings';
 
-const TABS = ['常规', '外观', '歌词', '音源管理', '数据'];
+const TABS = ['常规', '外观', '音源管理', '数据'];
 
 /** 安卓端裁剪版设置对话框：窄屏 12~16px 内边距，Tabs 可横向滚动不溢出 */
 export default function SettingsDialog(): JSX.Element {
@@ -44,9 +43,8 @@ export default function SettingsDialog(): JSX.Element {
       <Box sx={{ p: { xs: 1.5, sm: 3 }, minHeight: { xs: 280, sm: 360 }, minWidth: 0, maxWidth: '100%' }}>
         {tab === 0 ? <GeneralSettings /> : null}
         {tab === 1 ? <AppearanceSettings /> : null}
-        {tab === 2 ? <LyricSettings /> : null}
-        {tab === 3 ? <SourceSettings /> : null}
-        {tab === 4 ? <DataTransferSettings /> : null}
+        {tab === 2 ? <SourceSettings /> : null}
+        {tab === 3 ? <DataTransferSettings /> : null}
       </Box>
     </Dialog>
   );

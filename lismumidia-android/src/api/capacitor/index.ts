@@ -66,6 +66,7 @@ export const capacitorBackend: ElectronAPI = {
     toggleFavorite: (song: Song | string) => wrapIpc(() => playlistService.toggleFavorite(song)),
     addHistory: (song: Song | string) => wrapIpc(() => playlistService.addHistory(song)),
     historyList: () => wrapIpc(() => playlistService.historyList()),
+    removeHistoryItem: (song: Song | string) => wrapIpc(() => playlistService.removeHistoryItem(song)),
     clearHistory: () => wrapIpc(() => playlistService.clearHistory()),
     saveQueue: (songIds: string[]) => wrapIpc(() => playlistService.saveQueue(songIds)),
     savePlaybackState: (state: SavedPlaybackState) => wrapIpc(() => playlistService.savePlaybackState(state)),

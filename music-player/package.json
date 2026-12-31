@@ -1,6 +1,6 @@
 {
   "name": "windows-music-player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "lismumidia：本地曲库 + 网络/B站音源 + 桌面歌词 + 迷你悬浮窗",
   "main": "./out/main/index.js",
   "author": "Kou",

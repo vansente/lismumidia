@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import type { ListChildComponentProps } from 'react-window';
 import DeleteIcon from '@mui/icons-material/Delete';
 import Favorite from '@mui/icons-material/Favorite';
+import FavoriteBorder from '@mui/icons-material/FavoriteBorder';
 import MoreVert from '@mui/icons-material/MoreVert';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import { IconButton, Tooltip } from '@mui/material';
@@ -18,8 +19,10 @@ export interface SongRowData {
   coarsePointer: boolean;
   onPlay: (song: Song, index: number) => void;
   onContextMenu: (event: MouseEvent<HTMLElement>, song: Song) => void;
-  /** 可选：提供后行尾显示「移出列表」按钮（播放队列场景复用） */
+  /** 可选：提供后行尾显示「移出列表」按钮（播放队列/历史场景复用） */
   onRemove?: (index: number) => void;
+  /** 可选：提供后行首显示可点击的收藏切换按钮（播放列表场景复用） */
+  onToggleFavorite?: (song: Song) => void;
 }
 
 /** 单行歌曲：移动卡片两行信息 / 桌面五列；触屏单击、桌面双击播放 */
@@ -45,10 +48,40 @@ export default function SongRow({ index, style, data }: ListChildComponentProps<
   const actionCell = (mobile: boolean): JSX.Element => (
     <span className={`flex items-center justify-end ${mobile ? '' : 'min-w-0 gap-1 overflow-hidden'}`}>
       {favorite ? (
-        <Favorite
-          aria-label="已收藏"
-          sx={{ fontSize: mobile ? 12 : 20, color: '#f472b6', flexShrink: 0 }}
-        />
+        data.onToggleFavorite && song ? (
+          <Tooltip title="取消收藏">
+            <IconButton
+              size="small"
+              aria-label="取消收藏"
+              sx={mobile ? { width: 36, height: 36, p: 0.5, flexShrink: 0 } : { flexShrink: 0, p: 0.25 }}
+              onClick={(event) => {
+                event.stopPropagation();
+                data.onToggleFavorite?.(song);
+              }}
+            >
+              <Favorite sx={{ fontSize: mobile ? 12 : 20, color: '#f472b6' }} />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <Favorite
+            aria-label="已收藏"
+            sx={{ fontSize: mobile ? 12 : 20, color: '#f472b6', flexShrink: 0 }}
+          />
+        )
+      ) : data.onToggleFavorite && song ? (
+        <Tooltip title="收藏">
+          <IconButton
+            size="small"
+            aria-label="收藏"
+            sx={mobile ? { width: 36, height: 36, p: 0.5, flexShrink: 0 } : { flexShrink: 0, p: 0.25 }}
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onToggleFavorite?.(song);
+            }}
+          >
+            <FavoriteBorder sx={{ fontSize: mobile ? 12 : 20 }} />
+          </IconButton>
+        </Tooltip>
       ) : null}
       {data.onRemove ? (
         <Tooltip title="移出队列">

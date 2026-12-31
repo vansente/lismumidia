@@ -54,6 +54,12 @@ export function registerPlaylistHandlers(deps: PlaylistHandlerDeps): void {
     return undefined;
   }));
 
+  // 删除单条历史：按曲目身份去重键匹配，收藏/歌单/曲库/队列/磁盘文件全部保留
+  ipcMain.handle(IPC.HISTORY_REMOVE_ITEM, (_event, song: Song | string) => wrapIpc(() => {
+    playlists.removeHistoryItem(song);
+    return undefined;
+  }));
+
   ipcMain.handle(IPC.QUEUE_SAVE, (_event, songIds: string[]) => wrapIpc(() => {
     playlists.saveQueue(songIds);
     return undefined;

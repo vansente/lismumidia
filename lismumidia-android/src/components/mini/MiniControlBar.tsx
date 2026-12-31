@@ -6,7 +6,6 @@ import SkipNextIcon from '@mui/icons-material/SkipNext';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import RepeatOneIcon from '@mui/icons-material/RepeatOne';
 import ShuffleIcon from '@mui/icons-material/Shuffle';
-import LyricsIcon from '@mui/icons-material/Lyrics';
 import type { PlayMode } from '@shared/types/models';
 import { SPECTRUM_BAND_COUNT, spectrumBarColor } from '@shared/utils/audioLevel';
 import { usePlayerStore } from '../../store/playerStore';
@@ -105,16 +104,6 @@ export default function MiniControlBar(): JSX.Element {
               {mode === 'single-loop' ? <RepeatOneIcon fontSize="small" /> :
                 mode === 'random' ? <ShuffleIcon fontSize="small" /> :
                   <RepeatIcon fontSize="small" />}
-            </IconButton>
-          </Tooltip>
-          <Tooltip title="App 内歌词">
-            <IconButton
-              size="small"
-              onClick={openPlayback}
-              disabled={!current}
-              aria-label="歌词"
-            >
-              <LyricsIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </div>

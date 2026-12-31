@@ -110,6 +110,7 @@ export const IPC = {
   HISTORY_ADD: 'history:add',
   HISTORY_LIST: 'history:list',
   HISTORY_CLEAR: 'history:clear',        // 只清历史播放记录
+  HISTORY_REMOVE_ITEM: 'history:remove-item',  // 删除单条历史（按曲目身份键匹配）
   QUEUE_SAVE: 'queue:save',
 
   SOURCE_LIST: 'source:list',
@@ -210,6 +211,8 @@ export interface ElectronAPI {
     addHistory: (song: Song | string) => Promise<IpcResult<void>>;
     historyList: () => Promise<IpcResult<PlayHistoryItem[]>>;
     clearHistory: () => Promise<IpcResult<void>>;
+    /** 删除单条历史（按曲目身份去重键匹配） */
+    removeHistoryItem: (song: Song | string) => Promise<IpcResult<void>>;
     saveQueue: (songIds: string[]) => Promise<IpcResult<void>>;
   };
   /** 推荐页：真实榜单 + 抖音热歌池，均在主进程抓取后回传 */

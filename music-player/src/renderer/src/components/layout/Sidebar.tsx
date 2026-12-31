@@ -3,19 +3,22 @@ import WhatshotIcon from '@mui/icons-material/Whatshot';
 import QueueMusicIcon from '@mui/icons-material/QueueMusic';
 import PlaylistPlayIcon from '@mui/icons-material/PlaylistPlay';
 import CloudQueueIcon from '@mui/icons-material/CloudQueue';
+import FavoriteIcon from '@mui/icons-material/Favorite';
 
-export type PageKey = 'recommend' | 'playback' | 'playlists' | 'online';
+export type PageKey = 'recommend' | 'playback' | 'favorites' | 'playlists' | 'online';
 
 export interface SidebarProps {
   current: PageKey;
   onNavigate: (page: PageKey) => void;
 }
 
+/** 导航顺序：推荐 → 播放 → 喜欢 → 搜索 → 歌单（后四项与安卓版对齐：播放 → 喜欢 → 搜索 → 歌单） */
 const NAV_ITEMS: Array<{ key: PageKey; label: string; icon: JSX.Element }> = [
   { key: 'recommend', label: '推荐音乐', icon: <WhatshotIcon /> },
-  { key: 'playback', label: '播放列表', icon: <QueueMusicIcon /> },
-  { key: 'playlists', label: '我的歌单', icon: <PlaylistPlayIcon /> },
-  { key: 'online', label: '在线音乐', icon: <CloudQueueIcon /> },
+  { key: 'playback', label: '播放', icon: <QueueMusicIcon /> },
+  { key: 'favorites', label: '喜欢', icon: <FavoriteIcon /> },
+  { key: 'online', label: '搜索', icon: <CloudQueueIcon /> },
+  { key: 'playlists', label: '歌单', icon: <PlaylistPlayIcon /> },
 ];
 
 /** 左侧导航栏 */

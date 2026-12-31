@@ -16,7 +16,7 @@ describe('我的歌单 - 平铺布局', () => {
   });
 
   it('PageKey 全集均被判定函数覆盖，无遗漏页面', () => {
-    const allPages: PageKey[] = ['recommend', 'playback', 'playlists', 'online'];
+    const allPages: PageKey[] = ['recommend', 'playback', 'favorites', 'playlists', 'online'];
     expect(allPages.filter(shouldHideRightAside)).toEqual(['playlists']);
   });
 

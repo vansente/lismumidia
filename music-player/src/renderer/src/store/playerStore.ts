@@ -13,7 +13,7 @@ export interface PlayerState {
   volume: number;
   muted: boolean;
   play: (song: Song, queue?: Song[]) => void;
-  /** 搜索场景专用：只播当前选中曲，队列收敛为单曲，不污染既有手动队列 */
+  /** 搜索/点播场景专用：去重后追加到队尾并播放，保留原有播放序列，不清空既有队列 */
   playSolo: (song: Song) => void;
   playQueue: (queue: Song[], index: number) => void;
   next: () => void;
@@ -95,14 +95,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     /**
-     * 搜索播放语义：只播放当前选中的一首。
-     * 队列明确替换为 [song]，因此「下一首」不会跳到其他搜索结果；
-     * 右键「加入队列 / 下一首播放」仍是用户显式组织队列的独立入口。
+     * 点播语义（搜索结果、历史记录、B站结果）：去重后追加到队尾并播放，
+     * 保留原有播放序列不清空；已在队列中的歌曲先移除旧位置再追加到队尾。
+     * 调用方已 resolve 出的有效代理地址原样保留。
      */
     playSolo: (song) => {
-      const nextQueue = [song];
-      // playSolo 的调用方（全局搜索）已提前 resolve 出本次会话的有效代理地址，必须原样保留
-      set({ current: song, queue: nextQueue, currentIndex: 0, playing: true, progress: 0 });
+      const state = get();
+      const nextQueue = [...state.queue.filter((item) => item.id !== song.id), song];
+      const index = nextQueue.length - 1;
+      set({ current: song, queue: nextQueue, currentIndex: index, playing: true, progress: 0 });
       saveQueue(nextQueue);
     },
 

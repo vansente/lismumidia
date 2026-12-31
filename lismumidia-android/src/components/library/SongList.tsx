@@ -18,6 +18,8 @@ export interface SongListProps {
   onPlay?: (song: Song, index: number) => void;
   /** 可选：提供后每行显示删除按钮，参数为当前列表内的下标 */
   onRemove?: (index: number) => void;
+  /** 可选：提供后每行显示收藏切换按钮（播放列表场景复用） */
+  onToggleFavorite?: (song: Song) => void;
   showContextMenu?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -30,11 +32,13 @@ const DESKTOP_ROW_HEIGHT = 56;
 /**
  * 虚拟歌曲列表：<640px 使用两行卡片（28px 序号 + 主信息 + 40px 操作），
  * ≥640px 保留原桌面五列；行高由 compact 决定，避免窄屏出现横向滚动条与文字竖排。
+ * 全部歌曲均渲染，不做数量截断。
  */
 export default function SongList({
   songs,
   onPlay,
   onRemove,
+  onToggleFavorite,
   showContextMenu = true,
   emptyTitle = '这里还没有歌曲',
   emptyDescription = '扫描本地文件夹或导入音频文件开始建立曲库',
@@ -80,23 +84,24 @@ export default function SongList({
       setAnchor({ x: event.clientX, y: event.clientY });
     },
     ...(onRemove ? { onRemove } : {}),
-  }), [songs, currentId, favoriteIds, compact, coarsePointer, onPlay, onRemove]);
+    ...(onToggleFavorite ? { onToggleFavorite } : {}),
+  }), [songs, currentId, favoriteIds, compact, coarsePointer, onPlay, onRemove, onToggleFavorite]);
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       {compact ? (
         <div className="grid h-9 shrink-0 grid-cols-[28px_minmax(0,1fr)_40px] items-center gap-2 overflow-hidden border-b border-divider/20 px-3 text-xs text-muted">
-          <span className="min-w-0 truncate">#</span>
-          <span className="min-w-0 truncate">歌曲 · 歌手</span>
+          <span className="min-w-0" />
+          <span className="min-w-0" />
           <span className="min-w-0 truncate">操作</span>
         </div>
       ) : (
         <div className="grid h-9 shrink-0 grid-cols-[48px_minmax(0,1fr)_180px_90px_40px] items-center overflow-hidden border-b border-divider/20 px-4 text-xs text-muted">
-          <span className="min-w-0 truncate">#</span>
-          <span className="min-w-0 truncate">标题</span>
-          <span className="min-w-0 truncate">歌手</span>
-          <span className="min-w-0 truncate">时长</span>
-          <span className="min-w-0 truncate" />
+          <span className="min-w-0" />
+          <span className="min-w-0" />
+          <span className="min-w-0" />
+          <span className="min-w-0" />
+          <span className="min-w-0 truncate">操作</span>
         </div>
       )}
       <div ref={containerRef} className="min-h-0 min-w-0 flex-1 overflow-hidden">

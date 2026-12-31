@@ -77,7 +77,7 @@ describe('QA 补充 REQ-1 - 搜索播放三种入口只播当前曲', () => {
     useSearchStore.setState({ keyword: '', version: 0 });
   });
 
-  it('AC-1.2 点击播放按钮：队列收敛为单曲且不含其他搜索结果', async () => {
+  it('AC-1.2 点击播放按钮：搜索曲去重后追加队尾并播放，既有队列保留', async () => {
     render(createElement(GlobalSearchPage));
     const row = (await screen.findByText(songB.title)).closest('[role="button"]') as HTMLElement;
     expect(row).toBeTruthy();
@@ -86,41 +86,41 @@ describe('QA 补充 REQ-1 - 搜索播放三种入口只播当前曲', () => {
 
     await waitFor(() => expect(usePlayerStore.getState().current?.id).toBe('B'));
     const state = usePlayerStore.getState();
-    expect(state.queue.map((song) => song.id)).toEqual(['B']);
-    expect(state.queue).toHaveLength(1);
-    expect(state.currentIndex).toBe(0);
+    // 新语义：不清空既有队列，搜索曲追加到队尾
+    expect(state.queue.map((song) => song.id)).toEqual(['queued-1', 'queued-2', 'B']);
+    expect(state.currentIndex).toBe(2);
     expect(state.progress).toBe(0);
     expect(state.playing).toBe(true);
     expect(state.queue.some((song) => song.id === 'A')).toBe(false);
   });
 
-  it('AC-1.1 双击结果行：同样只播当前曲，队列不包含其他结果', async () => {
+  it('AC-1.1 双击结果行：搜索曲追加队尾播放，既有队列保留', async () => {
     render(createElement(GlobalSearchPage));
 
     fireEvent.doubleClick(await screen.findByText(songA.title));
 
     await waitFor(() => expect(usePlayerStore.getState().current?.id).toBe('A'));
-    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['A']);
+    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['queued-1', 'queued-2', 'A']);
   });
 
-  it('AC-1.1 右键「立即播放」：同样只播当前曲，队列不包含其他结果', async () => {
+  it('AC-1.1 右键「立即播放」：搜索曲追加队尾播放，既有队列保留', async () => {
     render(createElement(GlobalSearchPage));
 
     fireEvent.contextMenu(await screen.findByText(songA.title), { clientX: 40, clientY: 40 });
     fireEvent.click(await screen.findByText('立即播放'));
 
     await waitFor(() => expect(usePlayerStore.getState().current?.id).toBe('A'));
-    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['A']);
+    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['queued-1', 'queued-2', 'A']);
   });
 
-  it('AC-1.4 单曲队列下再点「下一首」不会跳到其他搜索结果', async () => {
+  it('AC-1.4 搜索曲位于队尾时再点「下一首」回到队首，不跳到其他搜索结果', async () => {
     render(createElement(GlobalSearchPage));
     const row = (await screen.findByText(songB.title)).closest('[role="button"]') as HTMLElement;
     fireEvent.click(within(row).getByText('播放'));
     await waitFor(() => expect(usePlayerStore.getState().current?.id).toBe('B'));
 
     usePlayerStore.getState().next();
-    expect(usePlayerStore.getState().current?.id).toBe('B');
+    expect(usePlayerStore.getState().current?.id).toBe('queued-1');
   });
 
   it('AC-1.3 右键加入队列 / 下一首播放能力保持原语义', async () => {
@@ -136,12 +136,27 @@ describe('QA 补充 REQ-1 - 搜索播放三种入口只播当前曲', () => {
     expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['queued-1', 'A', 'queued-2']);
   });
 
-  it('playSolo 持久化队列为单曲，不保留既有手动队列', () => {
+  it('playSolo 去重后追加到队尾并播放，保留原有播放序列', () => {
     const { saveQueue } = installBridge([songA]);
+    // 先构造既有手动队列：A 在队首
+    usePlayerStore.getState().playQueue([songA, { ...songA, id: 'queued-2' }], 0);
     usePlayerStore.getState().playSolo(songB);
 
-    expect(usePlayerStore.getState().queue).toEqual([songB]);
-    expect(saveQueue).toHaveBeenCalledWith(['B']);
+    // 既有队列保留，B 追加到队尾；当前曲目为 B
+    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['A', 'queued-2', 'B']);
+    expect(usePlayerStore.getState().current?.id).toBe('B');
+    expect(usePlayerStore.getState().currentIndex).toBe(2);
+    expect(saveQueue).toHaveBeenLastCalledWith(['A', 'queued-2', 'B']);
+  });
+
+  it('playSolo 对已在队列中的歌曲先移除旧位置再追加到队尾', () => {
+    const { saveQueue } = installBridge([songA]);
+    usePlayerStore.getState().playQueue([songA, { ...songB, id: 'queued-2' }], 0);
+    usePlayerStore.getState().playSolo(songA);
+
+    // A 的旧位置被移除，追加到队尾
+    expect(usePlayerStore.getState().queue.map((song) => song.id)).toEqual(['queued-2', 'A']);
+    expect(saveQueue).toHaveBeenLastCalledWith(['queued-2', 'A']);
   });
 });
 

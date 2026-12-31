@@ -12,6 +12,7 @@ import RecommendPage from '../../pages/RecommendPage';
 import PlaybackPage from '../../pages/PlaybackPage';
 import PlaylistPage from '../../pages/PlaylistPage';
 import OnlineSourcesPage from '../../pages/OnlineSourcesPage';
+import FavoritesPage from '../../pages/FavoritesPage';
 import { useAudioPlayer } from '../../hooks/useAudioPlayer';
 import { useLyrics } from '../../hooks/useLyrics';
 import { useIpcEvents } from '../../hooks/useIpcEvents';
@@ -66,6 +67,7 @@ export default function MainLayout(): JSX.Element {
   const content = (() => {
     switch (page) {
       case 'playback': return <PlaybackPage />;
+      case 'favorites': return <FavoritesPage />;
       case 'playlists': return <PlaylistPage />;
       case 'online': return <OnlineSourcesPage />;
       default: return <RecommendPage />;

@@ -17,16 +17,19 @@ export interface SongListProps {
   onPlay?: (song: Song, index: number) => void;
   /** 可选：提供后每行显示删除按钮，参数为当前列表内的下标 */
   onRemove?: (index: number) => void;
+  /** 可选：提供后每行显示可点击的收藏切换按钮（播放列表场景复用） */
+  onToggleFavorite?: (song: Song) => void;
   showContextMenu?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
 }
 
-/** 虚拟歌曲列表：固定行高 56px，容器高度由 flex + ResizeObserver 提供 */
+/** 虚拟歌曲列表：固定行高 56px，容器高度由 flex + ResizeObserver 提供；全部歌曲均渲染，不做数量截断 */
 export default function SongList({
   songs,
   onPlay,
   onRemove,
+  onToggleFavorite,
   showContextMenu = true,
   emptyTitle = '这里还没有歌曲',
   emptyDescription = '扫描本地文件夹或导入音频文件开始建立曲库',
@@ -68,7 +71,8 @@ export default function SongList({
       setAnchor({ x: event.clientX, y: event.clientY });
     },
     ...(onRemove ? { onRemove } : {}),
-  }), [songs, currentId, favoriteIds, onPlay, onRemove]);
+    ...(onToggleFavorite ? { onToggleFavorite } : {}),
+  }), [songs, currentId, favoriteIds, onPlay, onRemove, onToggleFavorite]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

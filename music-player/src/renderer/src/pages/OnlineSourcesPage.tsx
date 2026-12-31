@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, CircularProgress, IconButton, Tab, Tabs, TextField } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, Tab, Tabs, TextField, Typography } from '@mui/material';
 import SmartDisplayIcon from '@mui/icons-material/SmartDisplay';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -119,6 +119,7 @@ export default function OnlineSourcesPage(): JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 2, pt: 2, pb: 1 }}>
+        <Typography variant="h6" sx={{ mb: 1 }}>搜索</Typography>
         <Box className="flex items-center gap-2">
           <TextField
             size="small"

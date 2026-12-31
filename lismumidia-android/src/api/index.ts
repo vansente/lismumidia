@@ -79,6 +79,7 @@ export const api = {
     toggleFavorite: (song: Song | string) => unwrap(bridge().playlist.toggleFavorite(song)),
     addHistory: (song: Song | string) => unwrap(bridge().playlist.addHistory(song)),
     historyList: () => unwrap(bridge().playlist.historyList()),
+    removeHistoryItem: (song: Song | string) => unwrap(bridge().playlist.removeHistoryItem(song)),
     clearHistory: async () => {
       if (isBridgeAvailable()) {
         await unwrap(bridge().playlist.clearHistory());
